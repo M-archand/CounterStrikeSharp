@@ -212,15 +212,25 @@ namespace CounterStrikeSharp.API.Core.Plugin
 
                 State = PluginState.Loading;
 
-                Plugin.ModulePath = _path;
-                Plugin.Logger = _serviceScope.ServiceProvider.GetRequiredService<ILoggerFactory>()
-                    .CreateLogger(pluginType);
-                Plugin.CommandManager = _serviceScope.ServiceProvider.GetRequiredService<ICommandManager>();
-                Plugin.RegisterAllAttributes(Plugin);
-                Plugin.Localizer = ServiceProvider.GetRequiredService<IStringLocalizer>();
-                Plugin.Logger = ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger(pluginType);
+                try
+                {
+                    Plugin.ModulePath = _path;
+                    Plugin.Logger = _serviceScope.ServiceProvider.GetRequiredService<ILoggerFactory>()
+                        .CreateLogger(pluginType);
+                    Plugin.CommandManager = _serviceScope.ServiceProvider.GetRequiredService<ICommandManager>();
+                    Plugin.RegisterAllAttributes(Plugin);
+                    Plugin.Localizer = ServiceProvider.GetRequiredService<IStringLocalizer>();
+                    Plugin.Logger = ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger(pluginType);
 
-                Plugin.InitializeConfig(Plugin, pluginType);
+                    Plugin.InitializeConfig(Plugin, pluginType);
+                }
+                catch (Exception ex)
+                {
+                    // Rethrow so that css_plugins and hot reload skip OnAllPluginsLoaded on the unloaded plugin.
+                    this.TerminationReason = (ex.InnerException ?? ex).Message;
+                    Unload(hotReload);
+                    throw;
+                }
 
                 if (Plugin is BasePlugin basePlugin)
                 {
