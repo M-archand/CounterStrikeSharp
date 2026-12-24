@@ -5,7 +5,6 @@
         <RollForward>Major</RollForward>
         <EnableDynamicLoading>true</EnableDynamicLoading>
         <GenerateDocumentationFile>true</GenerateDocumentationFile>
-        <GenerateCompatibilitySuppressionFile>true</GenerateCompatibilitySuppressionFile>
         <EnablePackageValidation>true</EnablePackageValidation>
         <NoWarn>$(NoWarn);CS1591;CP0003</NoWarn>
         <Nullable>enable</Nullable>
@@ -19,12 +18,15 @@
         <SymbolPackageFormat>snupkg</SymbolPackageFormat>
         <SourceControlInformationFeatureSupported>true</SourceControlInformationFeatureSupported>
         <WarningsAsErrors>CS0108,CS0114</WarningsAsErrors>
-        <!-- <GenerateCompatibilitySuppressionFile>true</GenerateCompatibilitySuppressionFile> -->
     </PropertyGroup>
     <PropertyGroup>
         <ApiCompatValidateAssemblies>true</ApiCompatValidateAssemblies>
-        <ApiCompatContractAssembly>.\ApiCompat\v202.dll</ApiCompatContractAssembly>
+        <ApiCompatContractAssembly>./ApiCompat/v383.dll</ApiCompatContractAssembly>
     </PropertyGroup>
+    <ItemGroup>
+        <!-- Drops obj/Debug and obj/Release from suppressions, so one accepted break covers both -->
+        <ApiCompatRightAssembliesTransformationPattern Include="^.+CounterStrikeSharp.API.dll$" ReplacementString="CounterStrikeSharp.API.dll" />
+    </ItemGroup>
     <ItemGroup>
         <None Remove="Modules\Commands\CommandInfo" />
         <None Remove="Modules\Disabled\**" />
