@@ -1,6 +1,6 @@
 # Install script that downloads Metamod:Source and Counter-Strike Sharp (with runtime)
 
-$MM_DOWNLOAD_URL = "https://mms.alliedmods.net/mmsdrop/2.0/mmsource-2.0.0-git1286-windows.zip"
+$MM_DOWNLOAD_URL = "https://mms.alliedmods.net/mmsdrop/2.0/mmsource-2.0.0-git1494-windows.zip"
 $TARGET_DIR = "./game/csgo"
 $GAMEINFO_FILE = Join-Path $TARGET_DIR "gameinfo.gi"
 $ProgressPreference = 'SilentlyContinue'
@@ -12,7 +12,7 @@ if (-not (Test-Path $GAMEINFO_FILE)) {
 }
 
 # GitHub API for Counter-Strike Sharp Releases
-$RELEASE_INFO = (Invoke-WebRequest -Uri "https://api.github.com/repos/roflmuffin/CounterStrikeSharp/releases/latest").Content | ConvertFrom-Json
+$RELEASE_INFO = (Invoke-WebRequest -Uri "https://api.github.com/repos/M-archand/CounterStrikeSharp/releases/latest").Content | ConvertFrom-Json
 
 # Filtering download URLs
 $CSSHARP_DOWNLOAD_URL = $RELEASE_INFO.assets | 

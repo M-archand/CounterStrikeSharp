@@ -11,7 +11,7 @@ If you're more of a visual person, here is a <a href="https://www.youtube.com/wa
 
 ## Prerequisites
 - <a href="https://www.metamodsource.net/downloads.php/?branch=master" target="_blank">Metamod: Source 2.X Dev Build</a> — build 1467 or newer, with KHook support
-- <a href="https://github.com/roflmuffin/CounterStrikeSharp/releases" target="_blank">CounterStrikeSharp With Runtime</a>
+- <a href="https://github.com/M-archand/CounterStrikeSharp/releases" target="_blank">CounterStrikeSharp With Runtime</a>
 
 ## Installing Metamod
 

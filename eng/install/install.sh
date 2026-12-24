@@ -2,7 +2,7 @@
 
 # Install script that downloads Metamod:Source and Counter-Strike Sharp (with runtime)
 
-MM_DOWNLOAD_URL="https://mms.alliedmods.net/mmsdrop/2.0/mmsource-2.0.0-git1286-linux.tar.gz"
+MM_DOWNLOAD_URL="https://mms.alliedmods.net/mmsdrop/2.0/mmsource-2.0.0-git1494-linux.tar.gz"
 TARGET_DIR="./game/csgo"
 GAMEINFO_FILE="${TARGET_DIR}/gameinfo.gi"
 
@@ -11,7 +11,7 @@ if [ ! -f "${GAMEINFO_FILE}" ]; then
     exit 1
 fi
 
-RELEASE_INFO=$(curl -s https://api.github.com/repos/roflmuffin/CounterStrikeSharp/releases/latest)
+RELEASE_INFO=$(curl -s https://api.github.com/repos/M-archand/CounterStrikeSharp/releases/latest)
 
 # Filter and store download URLs
 CSSHARP_DOWNLOAD_URL=$(echo "$RELEASE_INFO" | grep -o "browser_download_url.*linux.*\.zip" | cut -d '"' -f 3 | grep -v "with-runtime")
