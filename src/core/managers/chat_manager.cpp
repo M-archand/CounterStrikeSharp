@@ -19,7 +19,6 @@
 #include <igameevents.h>
 #include <engine2/ivengineserver2.h>
 
-#include "tier0/tier0_strtools.h"
 #include "core/coreconfig.h"
 #include "core/gameconfig.h"
 #include "core/log.h"
@@ -61,6 +60,9 @@ KHook::Return<void> DetourHostSay(CEntityInstance* pController, CCommand& args, 
     bool bSilent = globals::coreConfig->IsSilentChatTrigger(args[1], prefix);
     bool bCommand = globals::coreConfig->IsPublicChatTrigger(args[1], prefix) || bSilent;
 
+    // Host_Say cuts the closing quote out of args, but only for players, so copy the text first.
+    std::string message = args.ArgS();
+
     if (!bSilent)
     {
         KHook::Recall(m_pHostSay, KHook::Return<void>{ KHook::Action::Ignore }, pController, args, teamonly, unk1, unk2);
@@ -68,13 +70,15 @@ KHook::Return<void> DetourHostSay(CEntityInstance* pController, CCommand& args, 
 
     if (bCommand)
     {
-        char* pszMessage = (char*)(args.ArgS() + prefix.length() + 1);
-
-        // Trailing slashes are only removed if Host_Say has been called.
-        if (bSilent) pszMessage[V_strlen(pszMessage) - 1] = 0;
+        if (message.starts_with('"'))
+        {
+            message.erase(0, 1);
+            if (message.ends_with('"')) message.pop_back();
+        }
+        message.erase(0, prefix.length());
 
         CCommand args;
-        args.Tokenize(pszMessage);
+        args.Tokenize(message.c_str());
 
         auto prefixedPhrase = std::string("css_") + args.Arg(0);
         auto bValidWithPrefix = globals::conCommandManager.IsValidValveCommand(prefixedPhrase.c_str());
@@ -82,7 +86,7 @@ KHook::Return<void> DetourHostSay(CEntityInstance* pController, CCommand& args, 
         if (bValidWithPrefix)
         {
             // Re-tokenize with a `css_` prefix if we have found that its a valid command.
-            args.Tokenize(("css_" + std::string(pszMessage)).c_str());
+            args.Tokenize(("css_" + message).c_str());
         }
 
         globals::chatManager.OnSayCommandPost(pController, args);

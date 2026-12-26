@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
@@ -67,6 +68,34 @@ public class CommandTests
         await WaitOneFrame();
         _mock.Verify(s => s(), Times.Exactly(2));
         NativeAPI.RemoveCommand("css_test_silent_chat", _methodCallback);
+    }
+
+    [Theory]
+    [InlineData("say !test_chat_args a b")]
+    [InlineData("say /test_chat_args a b")]
+    [InlineData("say \"!test_chat_args a b\"")]
+    [InlineData("say \"/test_chat_args a b\"")]
+    public async Task ChatTriggerPassesExactArguments(string command)
+    {
+        var received = new List<string>();
+        var callback = FunctionReference.Create((int playerSlot, IntPtr commandInfo) =>
+        {
+            var info = new CommandInfo(commandInfo, null);
+            received.Add($"{info.GetArg(0)}|{info.ArgCount}|{info.ArgString}");
+        });
+
+        NativeAPI.AddCommand("css_test_chat_args", "description", true, (int)ConCommandFlags.FCVAR_LINKED_CONCOMMAND, callback);
+        try
+        {
+            NativeAPI.IssueServerCommand(command);
+            await WaitOneFrame();
+        }
+        finally
+        {
+            NativeAPI.RemoveCommand("css_test_chat_args", callback);
+        }
+
+        Assert.Equal(new[] { "css_test_chat_args|3|a b" }, received);
     }
 
     [Fact]
