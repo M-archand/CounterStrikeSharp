@@ -95,11 +95,15 @@ namespace CounterStrikeSharp.API.Core
             private readonly Action _dispose;
 
             public CallbackSubscriber(Delegate underlyingMethod, Delegate wrapperMethod, Action dispose)
+                : this(underlyingMethod, FunctionReference.Create(wrapperMethod), dispose)
+            {
+            }
+
+            internal CallbackSubscriber(Delegate underlyingMethod, FunctionReference functionReference, Action dispose)
             {
                 _dispose = dispose;
                 _underlyingMethod = underlyingMethod;
 
-                var functionReference = FunctionReference.Create(wrapperMethod);
                 _inputArgument = (InputArgument)functionReference;
 
                 _functionReferenceIdentifier = functionReference.Identifier;
@@ -134,6 +138,9 @@ namespace CounterStrikeSharp.API.Core
         internal readonly Dictionary<Delegate, EntityIO.EntityOutputCallback> EntitySingleOutputHooks =
             new Dictionary<Delegate, EntityIO.EntityOutputCallback>();
 
+        // The dictionaries above keep only the last registration per key, this one keeps all of them.
+        private readonly CallbackRegistry _callbacks = new();
+
         internal readonly List<ConVarBase> ConVars = [];
 
         public readonly List<CommandDefinition> CommandDefinitions = new List<CommandDefinition>();
@@ -145,11 +152,12 @@ namespace CounterStrikeSharp.API.Core
         private void RegisterEventHandlerInternal<T>(string name, GameEventHandler<T> handler, bool post)
             where T : GameEvent
         {
-            var subscriber = new CallbackSubscriber(handler, handler,
+            var subscriber = new CallbackSubscriber(handler, FunctionReference.CreateUnshared(handler),
                 () => DeregisterEventHandler(name, handler, post));
 
             NativeAPI.HookEvent(name, subscriber.GetInputArgument(), post);
-            Handlers[(handler, post ? HookMode.Post : HookMode.Pre)] = subscriber;
+            _callbacks.Add(Handlers, (handler, post ? HookMode.Post : HookMode.Pre), name, subscriber,
+                callback => NativeAPI.UnhookEvent(name, callback, post));
         }
 
         /// <summary>
@@ -172,22 +180,13 @@ namespace CounterStrikeSharp.API.Core
         {
             var name = typeof(T).GetCustomAttribute<EventNameAttribute>()!.Name;
 
-            if (!Handlers.TryGetValue((handler, hookMode), out var subscriber)) return;
-
-            NativeAPI.UnhookEvent(name, subscriber.GetInputArgument(), hookMode == HookMode.Post);
-            FunctionReference.Remove(subscriber.GetReferenceIdentifier());
-            Handlers.Remove((handler, hookMode));
+            _callbacks.Remove(Handlers, (handler, hookMode), name);
         }
 
         [Obsolete("Use the generic version of this method")]
         public void DeregisterEventHandler(string name, Delegate handler, bool post)
         {
-            var key = (handler, post ? HookMode.Post : HookMode.Pre);
-            if (!Handlers.TryGetValue(key, out var subscriber)) return;
-
-            NativeAPI.UnhookEvent(name, subscriber.GetInputArgument(), post);
-            FunctionReference.Remove(subscriber.GetReferenceIdentifier());
-            Handlers.Remove(key);
+            _callbacks.Remove(Handlers, (handler, post ? HookMode.Post : HookMode.Pre), name);
         }
 
 
@@ -226,9 +225,12 @@ namespace CounterStrikeSharp.API.Core
                 return handler.Invoke(caller, command);
             });
 
-            var subscriber = new CallbackSubscriber(handler, wrappedHandler, () => { RemoveCommandListener(name, handler, mode); });
+            var subscriber = new CallbackSubscriber(handler, FunctionReference.CreateUnshared(wrappedHandler),
+                () => { RemoveCommandListener(name, handler, mode); });
             NativeAPI.AddCommandListener(name, subscriber.GetInputArgument(), mode == HookMode.Post);
-            CommandListeners[(handler, mode)] = subscriber;
+            // Native code compares command names without case.
+            _callbacks.Add(CommandListeners, (handler, mode), name?.ToLowerInvariant(), subscriber,
+                callback => NativeAPI.RemoveCommandListener(name!, callback, mode == HookMode.Post));
         }
 
         /// <summary>
@@ -254,12 +256,7 @@ namespace CounterStrikeSharp.API.Core
         /// <inheritdoc cref="AddCommandListener"/>
         public void RemoveCommandListener(string name, CommandInfo.CommandListenerCallback handler, HookMode mode)
         {
-            if (!CommandListeners.TryGetValue((handler, mode), out var subscriber)) return;
-
-            NativeAPI.RemoveCommandListener(name, subscriber.GetInputArgument(), mode == HookMode.Post);
-
-            FunctionReference.Remove(subscriber.GetReferenceIdentifier());
-            CommandListeners.Remove((handler, mode));
+            _callbacks.Remove(CommandListeners, (handler, mode), name?.ToLowerInvariant());
         }
 
         /// <summary>
@@ -310,10 +307,12 @@ namespace CounterStrikeSharp.API.Core
             });
 
             var subscriber =
-                new CallbackSubscriber(handler, wrappedHandler, () => { RemoveListener(listenerName, handler); });
+                new CallbackSubscriber(handler, FunctionReference.CreateUnshared(wrappedHandler),
+                    () => { RemoveListener(listenerName, handler); });
 
             NativeAPI.AddListener(listenerName, subscriber.GetInputArgument());
-            Listeners[handler] = subscriber;
+            _callbacks.Add(Listeners, handler, listenerName, subscriber,
+                callback => NativeAPI.RemoveListener(listenerName, callback));
         }
 
         /// <summary>
@@ -331,11 +330,7 @@ namespace CounterStrikeSharp.API.Core
                     nameof(T));
             }
 
-            if (!Listeners.TryGetValue(handler, out var subscriber)) return;
-
-            NativeAPI.RemoveListener(listenerName, subscriber.GetInputArgument());
-            FunctionReference.Remove(subscriber.GetReferenceIdentifier());
-            Listeners.Remove(handler);
+            _callbacks.Remove(Listeners, handler, listenerName);
         }
 
         /// <summary>
@@ -346,11 +341,7 @@ namespace CounterStrikeSharp.API.Core
         [Obsolete("Use the generic version of this method")]
         public void RemoveListener(string name, Delegate handler)
         {
-            if (!Listeners.TryGetValue(handler, out var subscriber)) return;
-
-            NativeAPI.RemoveListener(name, subscriber.GetInputArgument());
-            FunctionReference.Remove(subscriber.GetReferenceIdentifier());
-            Listeners.Remove(handler);
+            _callbacks.Remove(Listeners, handler, name);
         }
 
         /// <summary>
@@ -588,29 +579,27 @@ namespace CounterStrikeSharp.API.Core
         /// <param name="handler">Handler to call</param>
         public void HookEntityOutput(string classname, string outputName, EntityIO.EntityOutputHandler handler, HookMode mode = HookMode.Pre)
         {
-            var subscriber = new CallbackSubscriber(handler, handler,
+            var subscriber = new CallbackSubscriber(handler, FunctionReference.CreateUnshared(handler),
                 () => UnhookEntityOutput(classname, outputName, handler, mode));
 
             NativeAPI.HookEntityOutput(classname, outputName, subscriber.GetInputArgument(), mode);
-            EntityOutputHooks[(handler, mode)] = subscriber;
+            _callbacks.Add(EntityOutputHooks, (handler, mode), (classname, outputName), subscriber,
+                callback => NativeAPI.UnhookEntityOutput(classname, outputName, callback, mode));
         }
 
         public void HookUserMessage(int messageId, UserMessage.UserMessageHandler handler, HookMode mode = HookMode.Pre)
         {
-            var subscriber = new CallbackSubscriber(handler, handler,
+            var subscriber = new CallbackSubscriber(handler, FunctionReference.CreateUnshared(handler),
                 () => UnhookUserMessage(messageId, handler, mode));
 
             NativeAPI.HookUsermessage(messageId, subscriber.GetInputArgument(), mode);
-            Handlers[(handler, mode)] = subscriber;
+            _callbacks.Add(Handlers, (handler, mode), messageId, subscriber,
+                callback => NativeAPI.UnhookUsermessage(messageId, callback, mode));
         }
 
         public void UnhookUserMessage(int messageId, UserMessage.UserMessageHandler handler, HookMode mode = HookMode.Pre)
         {
-            if (!Handlers.TryGetValue((handler, mode), out var subscriber)) return;
-
-            NativeAPI.UnhookUsermessage(messageId, subscriber.GetInputArgument(), mode);
-            FunctionReference.Remove(subscriber.GetReferenceIdentifier());
-            Handlers.Remove((handler, mode));
+            _callbacks.Remove(Handlers, (handler, mode), messageId);
         }
 
         /// <summary>
@@ -619,11 +608,7 @@ namespace CounterStrikeSharp.API.Core
         /// <inheritdoc cref="HookEntityOutput"/>
         public void UnhookEntityOutput(string classname, string outputName, EntityIO.EntityOutputHandler handler, HookMode mode = HookMode.Pre)
         {
-            if (!EntityOutputHooks.TryGetValue((handler, mode), out var subscriber)) return;
-
-            NativeAPI.UnhookEntityOutput(classname, outputName, subscriber.GetInputArgument(), mode);
-            FunctionReference.Remove(subscriber.GetReferenceIdentifier());
-            EntityOutputHooks.Remove((handler, mode));
+            _callbacks.Remove(EntityOutputHooks, (handler, mode), (classname, outputName));
         }
 
         /// <summary>
@@ -681,6 +666,8 @@ namespace CounterStrikeSharp.API.Core
         {
             if (_disposed) return;
             if (!disposing) return;
+
+            _callbacks.DisposeAll();
 
             foreach (var subscriber in Handlers.Values)
             {

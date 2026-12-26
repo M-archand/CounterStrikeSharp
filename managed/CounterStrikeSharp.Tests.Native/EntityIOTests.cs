@@ -1,7 +1,9 @@
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
+using CounterStrikeSharp.API.Modules.Entities;
 using Moq;
 using Xunit;
 
@@ -78,6 +80,56 @@ public class EntityIOTests
             FunctionReference.Remove(callback.Identifier);
             entity.Remove();
         }
+    }
+
+    [Fact]
+    public async Task HookEntityOutput_OneHandlerOnTwoOutputs_UnhooksEachOnItsOwn()
+    {
+        var entity = Utilities.CreateEntityByName<CBaseModelEntity>("prop_dynamic");
+
+        Assert.NotNull(entity);
+
+        var plugin = new HookOwner();
+        var fired = new List<string>();
+        EntityIO.EntityOutputHandler handler = (_, name, _, _, _, _) =>
+        {
+            fired.Add(name);
+            return HookResult.Continue;
+        };
+
+        try
+        {
+            plugin.HookEntityOutput("prop_dynamic", "OnUser1", handler);
+            plugin.HookEntityOutput("prop_dynamic", "OnUser2", handler);
+            plugin.UnhookEntityOutput("prop_dynamic", "OnUser1", handler);
+            await FireBothOutputs(entity);
+
+            Assert.Equal("OnUser2", Assert.Single(fired));
+
+            plugin.Dispose();
+            await FireBothOutputs(entity);
+
+            Assert.Single(fired);
+        }
+        finally
+        {
+            plugin.Dispose();
+            entity.Remove();
+        }
+    }
+
+    private static async Task FireBothOutputs(CBaseModelEntity entity)
+    {
+        NativeAPI.AcceptInput(entity.Handle, "FireUser1", IntPtr.Zero, IntPtr.Zero, "", 0);
+        NativeAPI.AcceptInput(entity.Handle, "FireUser2", IntPtr.Zero, IntPtr.Zero, "", 0);
+        await WaitOneFrame();
+    }
+
+    // Not public, because the plugin loader takes the first exported IPlugin type.
+    private sealed class HookOwner : BasePlugin
+    {
+        public override string ModuleName => "HookOwner";
+        public override string ModuleVersion => "1.0.0";
     }
 
     [Fact]

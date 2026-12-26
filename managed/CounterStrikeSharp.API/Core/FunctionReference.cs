@@ -135,21 +135,32 @@ namespace CounterStrikeSharp.API.Core
             }
 
             var reference = new FunctionReference(method, lifetime);
-            var referenceId = Register(reference);
+            var referenceId = Register(reference, shared: lifetime == FunctionLifetime.Permanent);
 
             reference.Identifier = referenceId;
 
             return reference;
         }
 
+        /// <summary>Creates a permanent reference that <see cref="Create"/> never returns for an equal delegate.</summary>
+        internal static FunctionReference CreateUnshared(Delegate method)
+        {
+            var reference = new FunctionReference(method, FunctionLifetime.Permanent);
+            reference.Identifier = Register(reference, shared: false);
 
-        private static int Register(FunctionReference reference)
+            return reference;
+        }
+
+        private static int Register(FunctionReference reference, bool shared)
         {
             lock (ReferenceCounterLock)
             {
                 var thisRefId = _referenceCounter;
                 IdToFunctionReferencesMap[thisRefId] = reference;
-                TargetMethodToFunctionReferencesMap[reference._targetMethod] = reference;
+                if (shared)
+                {
+                    TargetMethodToFunctionReferencesMap[reference._targetMethod] = reference;
+                }
 
                 unchecked
                 {
@@ -171,10 +182,8 @@ namespace CounterStrikeSharp.API.Core
         {
             if (IdToFunctionReferencesMap.TryGetValue(reference, out var functionReference))
             {
-                if (TargetMethodToFunctionReferencesMap.ContainsKey(functionReference._targetMethod))
-                {
-                    TargetMethodToFunctionReferencesMap.Remove(functionReference._targetMethod, out _);
-                }
+                // Compares the value too, so an equal delegate keeps its shared reference.
+                TargetMethodToFunctionReferencesMap.TryRemove(KeyValuePair.Create(functionReference._targetMethod, functionReference));
 
                 IdToFunctionReferencesMap.Remove(reference, out _);
 
