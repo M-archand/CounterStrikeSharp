@@ -320,8 +320,8 @@ void ConCommandManager::RemoveCommandListener(const char* name, CallbackT callba
         return;
     }
 
-    auto strName = std::string(name);
-    ConCommandInfo* pInfo = m_cmd_lookup[strName];
+    auto it = m_cmd_lookup.find(name);
+    ConCommandInfo* pInfo = it != m_cmd_lookup.end() ? it->second : nullptr;
 
     if (!pInfo)
     {
@@ -370,7 +370,8 @@ bool ConCommandManager::RemoveValveCommand(const char* name)
 
     globals::cvars->UnregisterConCommandCallbacks(hFoundCommand);
 
-    auto pInfo = m_cmd_lookup[std::string(name)];
+    auto it = m_cmd_lookup.find(name);
+    ConCommandInfo* pInfo = it != m_cmd_lookup.end() ? it->second : nullptr;
     if (!pInfo)
     {
         return true;
@@ -385,7 +386,10 @@ HookResult ConCommandManager::ExecuteCommandCallbacks(
     const char* name, const CCommandContext& ctx, const CCommand& args, HookMode mode, CommandCallingContext callingContext)
 {
     CSSHARP_CORE_TRACE("[ConCommandManager::ExecuteCommandCallbacks][{}]: {}", mode == Pre ? "Pre" : "Post", name);
-    ConCommandInfo* pInfo = m_cmd_lookup[std::string(name)];
+
+    // Clients choose this name, so the lookup must not insert it.
+    auto it = m_cmd_lookup.find(name);
+    ConCommandInfo* pInfo = it != m_cmd_lookup.end() ? it->second : nullptr;
 
     HookResult result = HookResult::Continue;
 
@@ -491,6 +495,10 @@ bool ConCommandManager::IsValidValveCommand(const char* name)
     return pCmd.IsValidRef();
 }
 
-CommandCallingContext ConCommandManager::GetCommandCallingContext(CCommand* args) { return m_cmd_contexts[args]; }
+CommandCallingContext ConCommandManager::GetCommandCallingContext(CCommand* args)
+{
+    auto it = m_cmd_contexts.find(args);
+    return it != m_cmd_contexts.end() ? it->second : CommandCallingContext::Console;
+}
 
 } // namespace counterstrikesharp
