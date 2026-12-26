@@ -475,11 +475,16 @@ ConCommandManager::Hook_DispatchConCommand(ICvar* hookThis, ConCommandRef cmd, c
     {
         return { KHook::Action::Supersede };
     }
+
+    // Host_Say gets these args but not the slot. The post hook always runs and removes the entry.
+    if (ctx.GetPlayerSlot() != -1) m_client_dispatches.insert(&args);
     return { KHook::Action::Ignore };
 }
 KHook::Return<void>
 ConCommandManager::Hook_DispatchConCommand_Post(ICvar* hookThis, ConCommandRef cmd, const CCommandContext& ctx, const CCommand& args)
 {
+    m_client_dispatches.erase(&args);
+
     const char* name = args.Arg(0);
 
     auto result = ExecuteCommandCallbacks(name, ctx, args, HookMode::Post, CommandCallingContext::Console);
@@ -500,5 +505,7 @@ CommandCallingContext ConCommandManager::GetCommandCallingContext(CCommand* args
     auto it = m_cmd_contexts.find(args);
     return it != m_cmd_contexts.end() ? it->second : CommandCallingContext::Console;
 }
+
+bool ConCommandManager::IsClientDispatch(const CCommand& args) const { return m_client_dispatches.contains(&args); }
 
 } // namespace counterstrikesharp

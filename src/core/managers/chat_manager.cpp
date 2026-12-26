@@ -68,7 +68,8 @@ KHook::Return<void> DetourHostSay(CEntityInstance* pController, CCommand& args, 
         KHook::Recall(m_pHostSay, KHook::Return<void>{ KHook::Action::Ignore }, pController, args, teamonly, unk1, unk2);
     }
 
-    if (bCommand)
+    // Without a controller, only the server may run commands, not a client whose controller does not exist yet.
+    if (bCommand && (pController || !globals::conCommandManager.IsClientDispatch(args)))
     {
         if (message.starts_with('"'))
         {

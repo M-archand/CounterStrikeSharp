@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
@@ -96,6 +97,35 @@ public class CommandTests
         }
 
         Assert.Equal(new[] { "css_test_chat_args|3|a b" }, received);
+    }
+
+    [Theory]
+    [InlineData("say !test_chat_no_controller")]
+    [InlineData("say /test_chat_no_controller")]
+    [InlineData("say \"!test_chat_no_controller\"")]
+    [InlineData("say \"/test_chat_no_controller\"")]
+    public async Task ChatTriggerFromClientWithoutControllerIsIgnored(string command)
+    {
+        var emptySlot = Enumerable.Range(0, Server.MaxPlayers).Last(slot => Utilities.GetPlayerFromSlot(slot) == null);
+        var callerSlots = new List<int>();
+        var callback = FunctionReference.Create((int playerSlot, IntPtr commandInfo) => { callerSlots.Add(playerSlot); });
+
+        NativeAPI.AddCommand("css_test_chat_no_controller", "description", true, (int)ConCommandFlags.FCVAR_LINKED_CONCOMMAND, callback);
+        try
+        {
+            NativeAPI.IssueClientCommandFromServer(emptySlot, command);
+            Assert.Empty(callerSlots);
+
+            // The server console has no controller either and must keep working.
+            NativeAPI.IssueServerCommand(command);
+            await WaitOneFrame();
+        }
+        finally
+        {
+            NativeAPI.RemoveCommand("css_test_chat_no_controller", callback);
+        }
+
+        Assert.Equal(new[] { -1 }, callerSlots);
     }
 
     [Fact]

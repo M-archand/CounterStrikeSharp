@@ -32,6 +32,7 @@
 #pragma once
 
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -109,11 +110,13 @@ class ConCommandManager : public GlobalClass
         const char* name, const CCommandContext& ctx, const CCommand& args, HookMode mode, CommandCallingContext callingContext);
 
     CommandCallingContext GetCommandCallingContext(CCommand* args);
+    bool IsClientDispatch(const CCommand& args) const;
 
   private:
     std::vector<ConCommandInfo*> m_cmd_list;
     std::map<std::string, ConCommandInfo*, CaseInsensitiveComparator> m_cmd_lookup;
     std::map<const CCommand*, CommandCallingContext> m_cmd_contexts;
+    std::set<const CCommand*> m_client_dispatches;
     ConCommandInfo m_global_cmd = ConCommandInfo(true);
 };
 
