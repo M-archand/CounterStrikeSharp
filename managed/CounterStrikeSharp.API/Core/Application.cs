@@ -140,7 +140,22 @@ namespace CounterStrikeSharp.API.Core
             return;
         }
 
-        [RequiresPermissions("@css/generic")]
+        // Returns null for a path outside plugins/. Symlinks are not resolved, so that linked plugins still load.
+        internal static string? ResolvePluginPath(string rootPath, string pluginPath, string argument)
+        {
+            // If our argument doesn't end in ".dll" - try and construct a path similar to PluginName/PluginName.dll.
+            // We'll assume we have a full path if we have ".dll".
+            var path = Path.GetFullPath(Path.Combine(
+                rootPath,
+                !argument.EndsWith(".dll")
+                    ? $"plugins/{argument}/{Path.GetFileName(argument)}.dll"
+                    : argument
+            ));
+
+            return path.StartsWith(Path.GetFullPath(pluginPath + "/"), StringComparison.Ordinal) ? path : null;
+        }
+
+        [RequiresPermissions("@css/root")]
         private void OnCSSPluginCommand(CCSPlayerController? caller, CommandInfo info)
         {
             switch (info.GetArg(1))
@@ -186,16 +201,12 @@ namespace CounterStrikeSharp.API.Core
                         break;
                     }
 
-                    // If our argument doesn't end in ".dll" - try and construct a path similar to PluginName/PluginName.dll.
-                    // We'll assume we have a full path if we have ".dll".
-                    var path = info.GetArg(2);
-
-                    path = Path.Combine(
-                        _scriptHostConfiguration.RootPath,
-                        !path.EndsWith(".dll")
-                            ? $"plugins/{path}/{Path.GetFileName(path)}.dll"
-                            : path
-                    );
+                    var path = ResolvePluginPath(_scriptHostConfiguration.RootPath, _scriptHostConfiguration.PluginPath, info.GetArg(2));
+                    if (path == null)
+                    {
+                        info.ReplyToCommand($"Could not load plugin \"{info.GetArg(2)}\": the path is outside the plugins directory");
+                        break;
+                    }
 
                     var plugin = _pluginContextQueryHandler.FindPluginByModulePath(path);
 
@@ -233,12 +244,10 @@ namespace CounterStrikeSharp.API.Core
                     }
 
                     var pluginIdentifier = info.GetArg(2);
-                    string path;
-                    path = Path.Combine(_scriptHostConfiguration.RootPath,
-                        !pluginIdentifier.EndsWith(".dll") ? $"plugins/{pluginIdentifier}/{pluginIdentifier}.dll" : pluginIdentifier);
+                    var path = ResolvePluginPath(_scriptHostConfiguration.RootPath, _scriptHostConfiguration.PluginPath, pluginIdentifier);
 
                     var plugin = _pluginContextQueryHandler.FindPluginByIdOrName(pluginIdentifier)
-                                 ?? _pluginContextQueryHandler.FindPluginByModulePath(path);
+                                 ?? (path == null ? null : _pluginContextQueryHandler.FindPluginByModulePath(path));
 
                     if (plugin == null)
                     {
