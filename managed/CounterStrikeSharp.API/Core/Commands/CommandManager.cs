@@ -62,6 +62,8 @@ public class CommandManager : ICommandManager
     private void HandleCommandInternal(int playerSlot, IntPtr commandInfo)
     {
         var caller = (playerSlot != -1) ? Utilities.GetPlayerFromSlot(playerSlot) : null;
+        // Only slot -1 is the server console. A client without a controller must not skip the permission checks.
+        if (caller == null && playerSlot != -1) return;
         var info = new CommandInfo(commandInfo, caller);
 
         var name = info.GetArg(0).ToLower();
