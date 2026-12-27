@@ -6,7 +6,7 @@ namespace CounterStrikeSharp.API;
 
 public abstract class NativeEntity : NativeObject
 {
-    public new IntPtr Handle => EntitySystem.GetEntityByHandle(EntityHandle) ?? IntPtr.Zero;
+    public sealed override IntPtr Handle => EntitySystem.GetEntityByHandle(EntityHandle) ?? IntPtr.Zero;
     public CEntityHandle EntityHandle { get; }
 
     public NativeEntity(IntPtr pointer) : base(pointer)

@@ -27,7 +27,7 @@ namespace CounterStrikeSharp.API
     {
         private IntPtr _handle;
 
-        public IntPtr Handle
+        public virtual IntPtr Handle
         {
             get
             {

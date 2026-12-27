@@ -238,11 +238,6 @@ namespace CounterStrikeSharp.API.Core
                 Push(context, (InputArgument)nativeObject);
                 return;
             }
-            else if (arg is NativeEntity nativeValue)
-            {
-                Push(context, (InputArgument)nativeValue);
-                return;
-            }
 
             if (Marshal.SizeOf(arg.GetType()) <= 8)
             {
