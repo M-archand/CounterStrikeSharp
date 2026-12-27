@@ -671,39 +671,40 @@ namespace CounterStrikeSharp.API.Core
 
             foreach (var subscriber in Handlers.Values)
             {
-                subscriber.Dispose();
+                CallbackRegistry.RunIsolated(() => subscriber.Dispose());
             }
 
             foreach (var subscriber in CommandListeners.Values)
             {
-                subscriber.Dispose();
+                CallbackRegistry.RunIsolated(() => subscriber.Dispose());
             }
 
             foreach (var subscriber in Listeners.Values)
             {
-                subscriber.Dispose();
+                CallbackRegistry.RunIsolated(() => subscriber.Dispose());
             }
 
             foreach (var subscriber in EntityOutputHooks.Values)
             {
-                subscriber.Dispose();
+                CallbackRegistry.RunIsolated(() => subscriber.Dispose());
             }
 
             foreach (var convar in ConVars)
             {
-                if (!convar.IsValid) continue;
-
-                convar.Delete();
+                CallbackRegistry.RunIsolated(() =>
+                {
+                    if (convar.IsValid) convar.Delete();
+                });
             }
 
             foreach (var definition in CommandDefinitions)
             {
-                CommandManager.RemoveCommand(definition);
+                CallbackRegistry.RunIsolated(() => CommandManager.RemoveCommand(definition));
             }
 
             foreach (var timer in Timers)
             {
-                timer.Kill();
+                CallbackRegistry.RunIsolated(() => timer.Kill());
             }
 
             _disposed = true;

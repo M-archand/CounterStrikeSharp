@@ -17,6 +17,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Microsoft.Extensions.Logging;
 
 namespace CounterStrikeSharp.API.Core
 {
@@ -60,7 +61,20 @@ namespace CounterStrikeSharp.API.Core
             // Each dispose removes entries, so iterate over a copy.
             foreach (var entry in _entries.ToArray())
             {
-                entry.Subscriber.Dispose();
+                RunIsolated(entry.Subscriber.Dispose);
+            }
+        }
+
+        /// <summary>Runs one cleanup step and logs its error, so that the steps after it still run.</summary>
+        internal static void RunIsolated(Action cleanup)
+        {
+            try
+            {
+                cleanup();
+            }
+            catch (Exception e)
+            {
+                Application.Instance.Logger.LogError(e, "Failed to remove a plugin registration");
             }
         }
     }

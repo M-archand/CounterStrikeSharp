@@ -93,6 +93,23 @@ public class CallbackRegistryTests
     }
 
     [Fact]
+    public void DisposeAll_OneUnhookFails_RemovesTheOthers()
+    {
+        Hook("a");
+        var failing = Hook("failing");
+        Hook("b");
+
+        _registry.DisposeAll();
+
+        // Native code may still call the failed one, so its reference must stay alive.
+        Assert.Equal("failing", Assert.Single(_native).Target);
+        CollectAndCallNative();
+        Assert.Equal(1, _calls);
+
+        FunctionReference.Remove(failing.GetReferenceIdentifier());
+    }
+
+    [Fact]
     public void Remove_KeepsTheSharedReferenceOfAnEqualDelegate()
     {
         var shared = FunctionReference.Create(_handler);
@@ -125,8 +142,11 @@ public class CallbackRegistryTests
             () => _registry.Remove(_published, _handler, target));
 
         _native.Add((target, Pointer(subscriber.GetInputArgument())));
-        _registry.Add(_published, _handler, target, subscriber,
-            callback => _native.RemoveAll(x => x == (target, Pointer(callback))));
+        _registry.Add(_published, _handler, target, subscriber, callback =>
+        {
+            if (target == "failing") throw new InvalidOperationException();
+            _native.RemoveAll(x => x == (target, Pointer(callback)));
+        });
         return subscriber;
     }
 

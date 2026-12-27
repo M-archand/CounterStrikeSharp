@@ -72,5 +72,6 @@ public class InvalidConfigPlugin : IPlugin
     public void Load(bool hotReload) { }
     public void Unload(bool hotReload) { }
     public void OnAllPluginsLoaded(bool hotReload) { }
-    public void Dispose() => CommandManager.RemoveCommand(_command);
+    // Unload must still remove the command, and Load must still report the config error.
+    public void Dispose() => throw new InvalidOperationException("bad dispose");
 }

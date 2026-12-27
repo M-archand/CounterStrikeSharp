@@ -3,6 +3,8 @@ using System.Linq;
 using System.Threading.Tasks;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
+using CounterStrikeSharp.API.Core.Commands;
+using CounterStrikeSharp.API.Modules.Commands;
 using CounterStrikeSharp.API.Modules.Timers;
 using Moq;
 using Xunit;
@@ -136,6 +138,40 @@ public class TimerTests
         {
             timer.Kill();
         }
+    }
+
+    [Fact]
+    public async Task PluginDispose_CommandRemovalFails_StillKillsTimers()
+    {
+        await WaitOneFrame();
+
+        var callCount = 0;
+        var commandManager = new Mock<ICommandManager>();
+        commandManager.Setup(x => x.RemoveCommand(It.IsAny<CommandDefinition>())).Throws<InvalidOperationException>();
+        var plugin = new TimerOwner { CommandManager = commandManager.Object };
+        plugin.AddCommand("css_test_failing_removal", "", (_, _) => { });
+        var timer = plugin.AddTimer(0.05f, () => { callCount++; }, TimerFlags.REPEAT);
+
+        try
+        {
+            plugin.Dispose();
+            await WaitForSeconds(0.2f);
+            await WaitOneFrame();
+
+            commandManager.Verify(x => x.RemoveCommand(It.IsAny<CommandDefinition>()), Times.Once);
+            Assert.Equal(0, callCount);
+        }
+        finally
+        {
+            timer.Kill();
+        }
+    }
+
+    // Not public, because the plugin loader takes the first exported IPlugin type.
+    private sealed class TimerOwner : BasePlugin
+    {
+        public override string ModuleName => "TimerOwner";
+        public override string ModuleVersion => "1.0.0";
     }
 
     [Fact]

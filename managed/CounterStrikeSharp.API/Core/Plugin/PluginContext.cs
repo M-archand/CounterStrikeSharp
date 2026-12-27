@@ -286,7 +286,15 @@ namespace CounterStrikeSharp.API.Core.Plugin
             }
             finally
             {
-                Plugin.Dispose();
+                try
+                {
+                    Plugin.Dispose();
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "Failed to dispose plugin {Name}", cachedName);
+                }
+
                 _serviceScope.Dispose();
             }
 

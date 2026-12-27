@@ -40,7 +40,15 @@ public class PluginCommandManagerDecorator : ICommandManager, IDisposable
     {
         for (int i = _trackedCommands.Count - 1; i >= 0; i--)
         {
-            RemoveCommand(_trackedCommands[i]);
+            var command = _trackedCommands[i];
+            try
+            {
+                RemoveCommand(command);
+            }
+            catch (Exception e)
+            {
+                _logger.LogError(e, "Failed to remove command {Command}", command.Name);
+            }
         }
     }
 }

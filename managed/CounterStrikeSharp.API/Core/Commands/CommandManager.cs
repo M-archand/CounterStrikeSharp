@@ -47,12 +47,11 @@ public class CommandManager : ICommandManager
     {
         _logger.LogDebug("Removing command {Command}", definition.Name);
 
-        if (_commandDefinitions.TryGetValue(definition.Name, out var commandDefinition))
-        {
-            commandDefinition.Remove(definition);
-        }
+        if (!_commandDefinitions.TryGetValue(definition.Name, out var commandDefinition)) return;
 
-        if (_commandDefinitions[definition.Name].Count == 0)
+        commandDefinition.Remove(definition);
+
+        if (commandDefinition.Count == 0)
         {
             NativeAPI.RemoveCommand(definition.Name, _internalFunctionReference);
             _commandDefinitions.Remove(definition.Name);

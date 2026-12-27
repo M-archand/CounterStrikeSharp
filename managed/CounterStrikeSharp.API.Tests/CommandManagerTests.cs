@@ -1,6 +1,9 @@
 using System.Reflection;
 using CounterStrikeSharp.API.Core.Commands;
+using CounterStrikeSharp.API.Core.Plugin;
+using CounterStrikeSharp.API.Modules.Commands;
 using Microsoft.Extensions.Logging.Abstractions;
+using Moq;
 
 namespace CounterStrikeSharp.API.Tests;
 
@@ -24,5 +27,33 @@ public class CommandManagerTests
     {
         // Reading the command needs the native library, which unit tests do not have.
         Assert.Throws<DllNotFoundException>(() => _handleCommand(-1, IntPtr.Zero));
+    }
+
+    [Fact]
+    public void RemoveCommand_NotRegistered_DoesNothing()
+    {
+        var manager = new CommandManager(NullLogger<CommandManager>.Instance);
+
+        Assert.Null(Record.Exception(() => manager.RemoveCommand(new CommandDefinition("css_missing", "", (_, _) => { }))));
+    }
+
+    [Fact]
+    public void DecoratorDispose_OneRemovalFails_RemovesTheOthers()
+    {
+        var first = new CommandDefinition("css_first", "", (_, _) => { });
+        var failing = new CommandDefinition("css_failing", "", (_, _) => { });
+        var last = new CommandDefinition("css_last", "", (_, _) => { });
+        var inner = new Mock<ICommandManager>();
+        inner.Setup(x => x.RemoveCommand(failing)).Throws<InvalidOperationException>();
+        var context = Mock.Of<IPluginContext>(x => x.Plugin == new InvalidConfigPlugin());
+        var decorator = new PluginCommandManagerDecorator(inner.Object, context, NullLogger<PluginCommandManagerDecorator>.Instance);
+        decorator.RegisterCommand(first);
+        decorator.RegisterCommand(failing);
+        decorator.RegisterCommand(last);
+
+        decorator.Dispose();
+
+        inner.Verify(x => x.RemoveCommand(first), Times.Once);
+        inner.Verify(x => x.RemoveCommand(last), Times.Once);
     }
 }
