@@ -53,11 +53,11 @@ namespace CounterStrikeSharp.API.Modules.Memory
             { typeof(uint), DataType.DATA_TYPE_UINT },
             { typeof(bool), DataType.DATA_TYPE_BOOL },
             { typeof(string), DataType.DATA_TYPE_STRING },
-            { typeof(long), DataType.DATA_TYPE_LONG },
-            { typeof(ulong), DataType.DATA_TYPE_ULONG },
+            { typeof(long), DataType.DATA_TYPE_LONG_LONG },
+            { typeof(ulong), DataType.DATA_TYPE_ULONG_LONG },
             { typeof(short), DataType.DATA_TYPE_SHORT },
-            { typeof(sbyte), DataType.DATA_TYPE_UCHAR },
-            { typeof(byte), DataType.DATA_TYPE_CHAR },
+            { typeof(sbyte), DataType.DATA_TYPE_CHAR },
+            { typeof(byte), DataType.DATA_TYPE_UCHAR },
         };
 
         public static DataType? ToDataType(this Type type)
