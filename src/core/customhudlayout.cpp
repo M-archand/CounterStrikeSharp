@@ -18,7 +18,11 @@ void CCSCustomHudLayout::OnAllInitialized()
                 &CCSCustomHudLayout::Hook_ClientSvcUserMessage);
 }
 
-void CCSCustomHudLayout::OnShutdown() { m_hooks.Clear(); }
+void CCSCustomHudLayout::OnShutdown()
+{
+    m_hooks.Clear();
+    globals::callbackManager.ReleaseCallback(on_custom_hud_clicked);
+}
 
 KHook::Return<void>
 CCSCustomHudLayout::Hook_ClientSvcUserMessage(IServerGameClients* hookThis, CPlayerSlot slot, int um_type, uint32 size, const void* buf)
@@ -29,6 +33,9 @@ CCSCustomHudLayout::Hook_ClientSvcUserMessage(IServerGameClients* hookThis, CPla
         if (message.ParseFromArray(buf, size))
         {
             CEntityInstance* pCustomLayout = CEntityHandle::FromPackedInt(message.custom_hud_layout()).Get();
+            // The client chooses this handle. Like the game, ignore the click unless it is a custom HUD layout.
+            if (!pCustomLayout || V_strcmp(pCustomLayout->GetClassname(), "custom_hud_layout") != 0) return { KHook::Action::Ignore };
+
             std::string sButtonID = message.button_id();
 
             on_custom_hud_clicked->ScriptContext().Reset();

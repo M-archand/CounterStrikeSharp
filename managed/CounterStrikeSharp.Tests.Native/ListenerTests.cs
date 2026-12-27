@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.InteropServices;
 using CounterStrikeSharp.API;
@@ -83,6 +84,61 @@ public class ListenerTests
         {
             NativeAPI.RemoveListener("OnEntityCreated", createCallback);
             NativeAPI.RemoveListener("OnEntityDeleted", deleteCallback);
+        }
+    }
+
+    [Fact]
+    public void CustomHudClickedIgnoresOtherEntities()
+    {
+        var gameClients = ValveInterface.ServerGameClients.Pointer;
+        // 38 is ISource2GameClients::ClientSvcUserMessage(slot, type, size, buffer)
+        var clientSvcUserMessage = VirtualFunction.CreateVoid<IntPtr, int, int, uint, IntPtr>(gameClients, 38);
+        var emptySlot = Enumerable.Range(0, Server.MaxPlayers).Last(slot => Utilities.GetPlayerFromSlot(slot) == null);
+
+        void Click(uint handle)
+        {
+            // CCSUsrMsg_CustomHudClicked: field 1 is the handle as a varint, field 2 the button id.
+            byte[] message =
+            [
+                0x08, (byte)(handle | 0x80), (byte)((handle >> 7) | 0x80), (byte)((handle >> 14) | 0x80), (byte)((handle >> 21) & 0x7F),
+                0x12, 3, .. "btn"u8
+            ];
+            var buffer = Marshal.AllocHGlobal(message.Length);
+            try
+            {
+                Marshal.Copy(message, 0, buffer, message.Length);
+                clientSvcUserMessage(gameClients, emptySlot, (int)ECstrike15UserMessages.CS_UM_CustomHudClicked, (uint)message.Length, buffer);
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(buffer);
+            }
+        }
+
+        // Net messages carry 14 bits of the index and 10 bits of the serial number.
+        static uint NetworkHandle(CEntityInstance entity) =>
+            (entity.EntityHandle.Index & 0x3FFF) | ((entity.EntityHandle.SerialNum & 0x3FF) << 14);
+
+        var clicks = new List<(IntPtr Layout, string ButtonId)>();
+        var callback = FunctionReference.Create((IntPtr player, IntPtr layout, string buttonId) => { clicks.Add((layout, buttonId)); });
+        var prop = Utilities.CreateEntityByName<CBaseModelEntity>("prop_dynamic")!;
+        var layout = Utilities.CreateEntityByName<CCSCustomHudLayout>("custom_hud_layout")!;
+
+        NativeAPI.AddListener("OnCustomHudClicked", callback);
+        try
+        {
+            Click(NetworkHandle(prop));
+            Click(0xFFFFFF); // Invalid handle
+            Assert.Empty(clicks);
+
+            Click(NetworkHandle(layout));
+            Assert.Equal(new[] { (layout.Handle, "btn") }, clicks);
+        }
+        finally
+        {
+            NativeAPI.RemoveListener("OnCustomHudClicked", callback);
+            prop.Remove();
+            layout.Remove();
         }
     }
 
