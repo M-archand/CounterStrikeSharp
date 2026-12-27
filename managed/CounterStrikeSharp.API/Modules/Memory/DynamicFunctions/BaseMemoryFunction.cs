@@ -1,10 +1,15 @@
-﻿namespace CounterStrikeSharp.API.Modules.Memory.DynamicFunctions;
+﻿using System.Runtime.Loader;
+
+namespace CounterStrikeSharp.API.Modules.Memory.DynamicFunctions;
 
 public abstract class BaseMemoryFunction : NativeObject
 {
     private static Dictionary<string, IntPtr> _createdFunctions = new();
 
     internal static Dictionary<string, IntPtr> _createdOffsetFunctions = new();
+
+    // Active hooks, so that a plugin unload can find the hooks of that plugin.
+    private static readonly HashSet<(IntPtr Function, Func<DynamicHook, HookResult> Handler, bool Post)> Hooks = new();
 
     internal static string FunctionCacheKey(string function, DataType returnType, IEnumerable<DataType> argumentTypes)
     {
@@ -145,12 +150,35 @@ public abstract class BaseMemoryFunction : NativeObject
 
     public void Hook(Func<DynamicHook, HookResult> handler, HookMode mode)
     {
-        NativeAPI.HookFunction(Handle, handler, mode == HookMode.Post);
+        var post = mode == HookMode.Post;
+        NativeAPI.HookFunction(Handle, handler, post);
+        Hooks.Add((Handle, handler, post));
     }
 
     public void Unhook(Func<DynamicHook, HookResult> handler, HookMode mode)
     {
-        NativeAPI.UnhookFunction(Handle, handler, mode == HookMode.Post);
+        RemoveHook(Handle, handler, mode == HookMode.Post);
+    }
+
+    /// <summary>Removes every hook whose handler was loaded by <paramref name="context"/>.</summary>
+    internal static void UnhookAll(AssemblyLoadContext? context)
+    {
+        foreach (var (function, handler, post) in Hooks.ToArray())
+        {
+            if (AssemblyLoadContext.GetLoadContext(handler.Method.Module.Assembly) != context) continue;
+            CallbackRegistry.RunIsolated(() => RemoveHook(function, handler, post));
+        }
+    }
+
+    private static void RemoveHook(IntPtr function, Func<DynamicHook, HookResult> handler, bool post)
+    {
+        NativeAPI.UnhookFunction(function, handler, post);
+
+        // Equal handlers share one reference, so only the last hook releases it.
+        if (Hooks.Remove((function, handler, post)) && Hooks.All(hook => hook.Handler != handler))
+        {
+            FunctionReference.Remove(FunctionReference.Create(handler).Identifier);
+        }
     }
 
     protected T InvokeInternal<T>(bool bypass, params object[] args)

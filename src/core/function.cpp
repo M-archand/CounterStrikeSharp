@@ -191,7 +191,8 @@ KHook::Action ValveFunction::DispatchHook(bool post, DynamicHookContext& hook)
     for (auto function : functions)
     {
         if (result >= HookResult::Stop) break;
-        if (!function) continue;
+        // An earlier handler can remove this one, and then its pointer may already be freed.
+        if (!function || !callback->HasListener(function)) continue;
         fxNativeContext raw{};
         ScriptContextRaw context(raw);
         context.Reset();

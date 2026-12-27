@@ -31,6 +31,7 @@ class ScriptCallback
     ~ScriptCallback();
     void AddListener(CallbackT fnPluginFunction);
     bool RemoveListener(CallbackT fnPluginFunction);
+    bool HasListener(CallbackT fnPluginFunction) const;
     bool IsContextSafe();
     std::string GetName() { return m_name; }
     unsigned int GetFunctionCount() const { return m_functions.size(); }

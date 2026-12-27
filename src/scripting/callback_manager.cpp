@@ -41,6 +41,11 @@ bool ScriptCallback::RemoveListener(CallbackT fnPluginFunction)
     return m_functions.size() != nOriginalSize;
 }
 
+bool ScriptCallback::HasListener(CallbackT fnPluginFunction) const
+{
+    return std::ranges::find(m_functions, fnPluginFunction) != m_functions.end();
+}
+
 bool ScriptCallback::IsContextSafe()
 {
     try

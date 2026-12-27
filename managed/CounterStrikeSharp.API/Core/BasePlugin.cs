@@ -19,6 +19,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.Loader;
 using CounterStrikeSharp.API.Core.Attributes;
 using CounterStrikeSharp.API.Core.Attributes.Registration;
 using CounterStrikeSharp.API.Core.Translations;
@@ -30,6 +31,7 @@ using CounterStrikeSharp.API.Modules.Timers;
 using CounterStrikeSharp.API.Modules.Config;
 using CounterStrikeSharp.API.Modules.Cvars;
 using CounterStrikeSharp.API.Modules.Entities;
+using CounterStrikeSharp.API.Modules.Memory.DynamicFunctions;
 using CounterStrikeSharp.API.Modules.UserMessages;
 using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Logging;
@@ -690,6 +692,8 @@ namespace CounterStrikeSharp.API.Core
             {
                 CallbackRegistry.RunIsolated(() => subscriber.Dispose());
             }
+
+            CallbackRegistry.RunIsolated(() => BaseMemoryFunction.UnhookAll(AssemblyLoadContext.GetLoadContext(GetType().Assembly)));
 
             foreach (var convar in ConVars)
             {
