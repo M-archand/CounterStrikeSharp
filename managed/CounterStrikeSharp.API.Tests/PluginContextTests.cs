@@ -36,6 +36,21 @@ public class PluginContextTests
 
         commandManager.Verify(x => x.RegisterCommand(It.IsAny<CommandDefinition>()), Times.Exactly(2));
     }
+
+    [Fact]
+    public async Task TerminateSelf_OnThreadPool_ThrowsTerminationAndDefersTheRest()
+    {
+        var context = new PluginContext(Mock.Of<IServiceProvider>(), Mock.Of<ICommandManager>(), Mock.Of<IScriptHostConfiguration>(),
+            typeof(InvalidConfigPlugin).Assembly.Location, 1);
+
+        var error = await Assert.ThrowsAsync<PluginTerminationException>(() =>
+            Task.Run(() => ((ISelfPluginControl)context).TerminateSelf("done")));
+
+        Assert.Equal("done", error.TerminationReason);
+        Assert.Null(context.TerminationReason);
+        Server.OnTick();
+        Assert.Equal("done", context.TerminationReason);
+    }
 }
 
 public class InvalidConfigPlugin : IPlugin

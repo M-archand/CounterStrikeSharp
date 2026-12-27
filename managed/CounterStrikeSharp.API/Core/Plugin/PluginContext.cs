@@ -327,7 +327,7 @@ namespace CounterStrikeSharp.API.Core.Plugin
 
                 // **Failsafe mechanism** ensures execution termination
                 // Prevents control flow leakage back to plugin execution context
-                throw new NotImplementedException();
+                throw new PluginTerminationException(reason);
             }
         }
     }
