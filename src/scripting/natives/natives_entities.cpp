@@ -488,7 +488,7 @@ void* GetConcreteEntityListPointer(ScriptContext& script_context)
 
 bool IsEntitySystemInitialized(ScriptContext& script_context) { return globals::entitySystem != nullptr; }
 
-unsigned long GetPlayerAuthorizedSteamID(ScriptContext& script_context)
+uint64_t GetPlayerAuthorizedSteamID(ScriptContext& script_context)
 {
     auto iSlot = script_context.GetArgument<int>(0);
 

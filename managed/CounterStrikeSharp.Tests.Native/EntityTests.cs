@@ -25,4 +25,11 @@ public class EntityTests
         });
     }
 
+    // AuthorizedSteamID only recognizes "not authorized" as a 64-bit -1.
+    [Fact]
+    public void GetPlayerAuthorizedSteamid_UnknownSlot_ReturnsAll64Bits()
+    {
+        Assert.Equal(ulong.MaxValue, NativeAPI.GetPlayerAuthorizedSteamid(-1));
+    }
+
 }
