@@ -44,6 +44,8 @@ namespace CounterStrikeSharp.API.Core
         {
             RegisterListener<Listeners.OnMapEnd>(() =>
             {
+                Timer.KillMapTimers();
+
                 foreach (KeyValuePair<Delegate, EntityIO.EntityOutputCallback> callback in EntitySingleOutputHooks)
                 {
                     UnhookSingleEntityOutputInternal(callback.Value.Classname, callback.Value.Output, callback.Value.Handler);

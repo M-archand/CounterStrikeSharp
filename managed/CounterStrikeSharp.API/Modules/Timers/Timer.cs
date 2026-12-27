@@ -29,14 +29,49 @@ namespace CounterStrikeSharp.API.Modules.Timers
 
     public class Timer : NativeObject
     {
+        // Native code deletes these after OnMapEnd without telling managed code.
+        private static readonly HashSet<Timer> MapTimers = new();
+
+        // Null once the timer has ended.
+        private FunctionReference? _reference;
+
         public Timer(float interval, Action callback, TimerFlags? flags = null) : base(IntPtr.Zero)
         {
-            Handle = NativeAPI.CreateTimer(interval, callback, (int)(flags ?? 0));
+            ArgumentNullException.ThrowIfNull(callback);
+            var timerFlags = flags ?? 0;
+            _reference = timerFlags.HasFlag(TimerFlags.REPEAT)
+                ? FunctionReference.CreateUnshared(callback)
+                : FunctionReference.Create(() =>
+                {
+                    End();
+                    callback();
+                }, FunctionLifetime.SingleUse);
+            Handle = NativeAPI.CreateTimer(interval, _reference, (int)timerFlags);
+            if (timerFlags.HasFlag(TimerFlags.STOP_ON_MAPCHANGE)) MapTimers.Add(this);
         }
 
         public void Kill()
         {
+            if (_reference == null) return;
+
+            // Can throw, so the reference must outlive this call.
             NativeAPI.KillTimer(Handle);
+            FunctionReference.Remove(_reference.Identifier);
+            End();
+        }
+
+        internal static void KillMapTimers()
+        {
+            foreach (var timer in MapTimers.ToArray())
+            {
+                CallbackRegistry.RunIsolated(timer.Kill);
+            }
+        }
+
+        private void End()
+        {
+            _reference = null;
+            MapTimers.Remove(this);
         }
     }
 }

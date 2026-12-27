@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
@@ -436,5 +437,192 @@ public class TimerTests
         {
             killer.Kill();
         }
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task EndedTimer_ReleasesItsCallback(bool repeat, bool kill)
+    {
+        await WaitOneFrame();
+
+        var calls = 0;
+        var pendingOnceOff = kill && !repeat;
+        TimerFlags? flags = repeat ? TimerFlags.REPEAT : null;
+        var (timer, closure) = StartTracked(callback => new Timer(pendingOnceOff ? 60f : 0.05f, callback, flags), () => { calls++; });
+
+        await WaitForSeconds(0.2f);
+        await WaitOneFrame();
+        if (kill) timer.Kill();
+        ForceGc();
+
+        Assert.Equal(pendingOnceOff, calls == 0);
+        Assert.False(closure.IsAlive, "The callback must not outlive its timer");
+        GC.KeepAlive(timer);
+    }
+
+    [Fact]
+    public async Task Kill_AfterAOnceOffTimerFired_DoesNotReachNativeCode()
+    {
+        await WaitOneFrame();
+
+        var fired = false;
+        var timer = new Timer(0.05f, () => { fired = true; });
+        await WaitForSeconds(0.2f);
+        await WaitOneFrame();
+        Assert.True(fired);
+
+        // Every native call throws off the game thread, so an error means that Kill still made one.
+        var error = await Task.Run(() => Record.Exception(timer.Kill));
+        await WaitOneFrame();
+        Assert.Null(error);
+    }
+
+    [Fact]
+    public async Task Kill_ThatFails_KeepsTheTimerUntilALaterKill()
+    {
+        await WaitOneFrame();
+
+        var calls = 0;
+        var timer = new Timer(0.05f, () => { calls++; }, TimerFlags.REPEAT);
+
+        try
+        {
+            var error = await Task.Run(() => Record.Exception(timer.Kill));
+            await WaitOneFrame();
+            Assert.IsType<NativeException>(error);
+            ForceGc();
+            var callsBefore = calls;
+            await WaitForSeconds(0.2f);
+            await WaitOneFrame();
+            Assert.True(calls > callsBefore, "The timer must keep firing after a failed Kill");
+        }
+        finally
+        {
+            timer.Kill();
+        }
+
+        var callsAtKill = calls;
+        await WaitForSeconds(0.2f);
+        await WaitOneFrame();
+        Assert.Equal(callsAtKill, calls);
+    }
+
+    [Fact]
+    public async Task Kill_OfOneOfTwoTimersWithTheSameCallback_KeepsTheOther()
+    {
+        await WaitOneFrame();
+
+        var calls = 0;
+        Action callback = () => { calls++; };
+        var killed = new Timer(0.05f, callback, TimerFlags.REPEAT);
+        var other = new Timer(0.05f, callback, TimerFlags.REPEAT);
+
+        try
+        {
+            killed.Kill();
+            ForceGc();
+            await WaitForSeconds(0.2f);
+            await WaitOneFrame();
+
+            Assert.True(calls >= 2, $"The other timer must keep firing, fired {calls} times");
+        }
+        finally
+        {
+            other.Kill();
+        }
+    }
+
+    [Fact]
+    public async Task Repeat_KillsItselfAndCollectsGarbage_FromCallback()
+    {
+        await WaitOneFrame();
+
+        var calls = 0;
+        var laterFired = false;
+        Timer? timer = null;
+        timer = new Timer(0.05f, () =>
+        {
+            calls++;
+            timer!.Kill();
+            ForceGc();
+        }, TimerFlags.REPEAT);
+        _ = new Timer(0.2f, () => { laterFired = true; });
+
+        await WaitForSeconds(0.4f);
+        await WaitOneFrame();
+
+        Assert.Equal(1, calls);
+        Assert.True(laterFired);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PluginMapEnd_KillsOnlyTheMapTimers(bool direct)
+    {
+        await WaitOneFrame();
+
+        var mapCalls = 0;
+        var pendingCalls = 0;
+        var otherCalls = 0;
+        var plugin = new TimerOwner();
+        var timers = new List<Timer>();
+
+        Timer Start(float interval, Action callback, TimerFlags flags)
+        {
+            var timer = direct ? new Timer(interval, callback, flags) : plugin.AddTimer(interval, callback, flags);
+            timers.Add(timer);
+            return timer;
+        }
+
+        try
+        {
+            var (_, closure) = StartTracked(
+                callback => Start(0.05f, callback, TimerFlags.REPEAT | TimerFlags.STOP_ON_MAPCHANGE), () => { mapCalls++; });
+            Start(0.3f, () => { pendingCalls++; }, TimerFlags.STOP_ON_MAPCHANGE);
+            Start(0.05f, () => { otherCalls++; }, TimerFlags.REPEAT);
+            await WaitForSeconds(0.2f);
+            await WaitOneFrame();
+
+            // Calls the listener directly, so the test needs no map change. Ends the map timers of all plugins.
+            Assert.IsType<Listeners.OnMapEnd>(Assert.Single(plugin.Listeners.Keys))();
+            ForceGc();
+            Assert.False(closure.IsAlive, "The callback must not outlive the map");
+
+            var (mapCallsAtEnd, otherCallsAtEnd) = (mapCalls, otherCalls);
+            await WaitForSeconds(0.3f);
+            await WaitOneFrame();
+            Assert.True(mapCallsAtEnd >= 2);
+            Assert.Equal(mapCallsAtEnd, mapCalls);
+            Assert.Equal(0, pendingCalls);
+            Assert.True(otherCalls > otherCallsAtEnd, "A timer without STOP_ON_MAPCHANGE must keep firing");
+        }
+        finally
+        {
+            timers.ForEach(timer => timer.Kill());
+            plugin.Dispose();
+        }
+    }
+
+    // Not inlined, so that no local of the test keeps the closure alive.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static (Timer Timer, WeakReference Closure) StartTracked(Func<Action, Timer> start, Action onCall)
+    {
+        var closure = new object();
+        var timer = start(() =>
+        {
+            GC.KeepAlive(closure);
+            onCall();
+        });
+        return (timer, new WeakReference(closure));
+    }
+
+    private static void ForceGc()
+    {
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
     }
 }
