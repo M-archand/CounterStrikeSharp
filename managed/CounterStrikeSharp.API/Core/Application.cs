@@ -20,6 +20,7 @@ using System.Text;
 using System.Threading.Tasks;
 using CounterStrikeSharp.API.Core.Commands;
 using CounterStrikeSharp.API.Core.Hosting;
+using CounterStrikeSharp.API.Core.Logging;
 using CounterStrikeSharp.API.Core.Plugin;
 using CounterStrikeSharp.API.Core.Plugin.Host;
 using CounterStrikeSharp.API.Core.Translations;
@@ -41,6 +42,8 @@ namespace CounterStrikeSharp.API.Core
 
         public ILogger Logger { get; }
 
+        internal CallbackErrorLog CallbackErrors { get; }
+
         public static Application Instance => _instance!;
 
         public static string RootDirectory => Instance._scriptHostConfiguration.RootPath;
@@ -60,6 +63,7 @@ namespace CounterStrikeSharp.API.Core
             ICommandManager commandManager, IStringLocalizer localizer)
         {
             Logger = loggerFactory.CreateLogger("Core");
+            CallbackErrors = new CallbackErrorLog(Logger);
             _scriptHostConfiguration = scriptHostConfiguration;
             _gameDataProvider = gameDataProvider;
             _coreConfig = coreConfig;

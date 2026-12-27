@@ -18,7 +18,6 @@ using System.Collections.Concurrent;
 using System.Threading.Tasks;
 using CounterStrikeSharp.API.Modules.Memory;
 using CounterStrikeSharp.API.Modules.Utils;
-using Microsoft.Extensions.Logging;
 
 namespace CounterStrikeSharp.API
 {
@@ -41,6 +40,7 @@ namespace CounterStrikeSharp.API
         internal static void OnWorldUpdate()
         {
             ExecuteTickTasks(_onWorldUpdateTaskQueue);
+            Application.Instance.CallbackErrors.ReportRepeats(Environment.TickCount64);
         }
 
         private static void ExecuteTickTasks(ConcurrentQueue<Action> taskQueue)
@@ -61,7 +61,7 @@ namespace CounterStrikeSharp.API
                     if ((e.InnerException ?? e) is Core.Plugin.PluginTerminationException)
                         continue;
 
-                    Application.Instance.Logger.LogError(e, "Error invoking callback");
+                    Application.Instance.CallbackErrors.Log(e);
                 }
             }
         }

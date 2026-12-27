@@ -112,7 +112,7 @@ namespace CounterStrikeSharp.API.Core
                         return;
                     }
 
-                    Application.Instance.Logger.LogError(e, "Error invoking callback");
+                    Application.Instance.CallbackErrors.Log(e);
                 }
                 finally
                 {
