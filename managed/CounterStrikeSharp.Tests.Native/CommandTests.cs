@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.Json;
 using System.Threading.Tasks;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
@@ -139,8 +140,13 @@ public class CommandTests
         Assert.False(File.Exists(schemaPath));
 
         NativeAPI.IssueServerCommand("css_dump_schema");
-        await WaitOneFrame();
-        Assert.True(File.Exists(schemaPath));
+        await WaitUntilAsync(() => File.Exists(schemaPath), "the schema dump");
+
+        using var schema = JsonDocument.Parse(File.ReadAllText(schemaPath));
+        Assert.True(schema.RootElement.GetProperty("classes").TryGetProperty("CBaseEntity", out _));
+
+        // The dump blocks the server for about 100 ms, so let it catch up before tests that wait one frame.
+        await WaitForSeconds(0.25f);
     }
 
     [Fact]

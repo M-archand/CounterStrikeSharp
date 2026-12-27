@@ -99,8 +99,6 @@ CON_COMMAND_F(css_dump_schema, "dump schema symbols", FCVAR_NONE)
     // ConVar_Register lets clients run every command of this library, so only accept the server.
     if (context.GetPlayerSlot() != -1) return;
 
-    std::ofstream output(utils::GamedataDirectory() + "/schema.json");
-
     CSchemaSystemTypeScope* pType = globals::schemaSystem->FindTypeScopeForModule(MODULE_PREFIX "server" MODULE_EXT);
 
     auto index = pType->m_DeclaredClasses.m_Map.FirstInorder();
@@ -140,6 +138,9 @@ CON_COMMAND_F(css_dump_schema, "dump schema symbols", FCVAR_NONE)
 
     for (const auto& pClassInfo : classes)
     {
+        // The global scope can list a class without info, for example Attribute_t.
+        if (!pClassInfo) continue;
+
         const auto fieldsSize = pClassInfo->m_nNumFields;
         SchemaClassFieldData_t* pFields = pClassInfo->m_pFields;
 
@@ -164,6 +165,8 @@ CON_COMMAND_F(css_dump_schema, "dump schema symbols", FCVAR_NONE)
 
     for (const auto& pEnumInfo : enums)
     {
+        if (!pEnumInfo) continue;
+
         j["enums"][pEnumInfo->m_pName] = json::object();
         j["enums"][pEnumInfo->m_pName]["align"] = pEnumInfo->m_nSizeOf;
         j["enums"][pEnumInfo->m_pName]["items"] = json::array();
@@ -180,6 +183,7 @@ CON_COMMAND_F(css_dump_schema, "dump schema symbols", FCVAR_NONE)
     }
 
     Msg("Schema dumped to %s\n", (utils::GamedataDirectory() + "/schema.json").c_str());
+    std::ofstream output(utils::GamedataDirectory() + "/schema.json");
     output << std::setw(2) << j << std::endl;
 }
 
