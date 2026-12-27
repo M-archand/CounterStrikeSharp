@@ -103,7 +103,7 @@ public class RayTraceTests
         Assert.InRange(areas.Count, 2100, 2300);
     }
 
-    [Fact(Skip = "Area overlapping appears to always fail, even when the pawn is inside the nav area.")]
+    [Fact]
     public async Task CCSNavArea_CheckAreaOverlappingEntity()
     {
         await InitializeAsync();
@@ -119,7 +119,7 @@ public class RayTraceTests
         Assert.True(overlapping);
     }
 
-    [Fact(Skip = "I can't get this to reliably return a non-zero contents mask, even when the point is inside a solid brush.")]
+    [Fact]
     public async Task Trace_PointContents()
     {
         await InitializeAsync();
@@ -127,8 +127,10 @@ public class RayTraceTests
         var pos = new Vector(569, 2368, 59);
 #pragma warning disable CS0001
         var contentsMask = Trace.PointContents(pos);
+        var solidOnly = Trace.PointContents(pos, Contents.Solid);
 #pragma warning restore CS0001
         Assert.NotEqual(0ul, (ulong)contentsMask);
         Assert.True(contentsMask.HasFlag(Contents.Solid) || contentsMask.HasFlag(Contents.PlayerClip));
+        Assert.Equal(Contents.Solid, solidOnly);
     }
 }

@@ -185,9 +185,7 @@ static uint64_t NativePointContents(ScriptContext& script_context)
 {
     auto* vPos = script_context.GetArgument<Vector*>(0);
     uint64_t contentsMask = script_context.GetArgument<uint64_t>(1);
-    uint64_t result = INavPhysicsInterface::PointContents(vPos, contentsMask);
-    script_context.SetResult<uint64_t>(result);
-    return 0;
+    return INavPhysicsInterface::PointContents(vPos, contentsMask);
 }
 
 static bool NativeCheckAreaOverlappingEntity(ScriptContext& script_context)
@@ -195,9 +193,7 @@ static bool NativeCheckAreaOverlappingEntity(ScriptContext& script_context)
     auto* rArea = script_context.GetArgument<const void* const>(0);
     auto* rEntity = script_context.GetArgument<const CBaseEntity* const>(1);
     auto bExtrudeHullHeight = script_context.GetArgument<bool>(2);
-    bool result = INavPhysicsInterface::CheckAreaOverlappingEntity(rArea, rEntity, bExtrudeHullHeight);
-    script_context.SetResult<bool>(result);
-    return 0;
+    return INavPhysicsInterface::CheckAreaOverlappingEntity(rArea, rEntity, bExtrudeHullHeight);
 }
 
 static void NativeGetEntityWorldSpaceAABB(ScriptContext& script_context)

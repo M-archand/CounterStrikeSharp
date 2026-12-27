@@ -137,7 +137,7 @@ public static unsafe class Trace
     /// <summary>Returns the contents bitmask at the given world position.</summary>
     [Experimental(diagnosticId: "CS0001",
         Message = "PointContents maps to a Valve function but its behaviour has not been fully understood. Use with caution.")]
-    public static Contents PointContents(Vector pos, Contents contentsMask = Contents.Empty)
+    public static Contents PointContents(Vector pos, Contents contentsMask = Masks.All)
         => (Contents)NativeAPI.PointContents(pos.Handle, (ulong)contentsMask);
 
     /// <summary>
