@@ -44,8 +44,11 @@ extern std::vector<IGameEvent*> managed_game_events;
 
 extern size_t GetVirtualFunctionCacheSize();
 
-CON_COMMAND(css_dump_leaks, "dump css leaks")
+CON_COMMAND_F(css_dump_leaks, "dump css leaks", FCVAR_NONE)
 {
+    // ConVar_Register lets clients run every command of this library, so only accept the server.
+    if (context.GetPlayerSlot() != -1) return;
+
     auto virtualFunctionCount = GetVirtualFunctionCacheSize();
     Msg("===== Dumping leaks =====\n");
     Msg("\tVector: %i (%zu B)\n", managed_vectors.size(), managed_vectors.size() * sizeof(Vector));

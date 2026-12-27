@@ -94,8 +94,11 @@ json WriteTypeJson(json obj, CSchemaType* current_type)
     return obj;
 }
 
-CON_COMMAND(css_dump_schema, "dump schema symbols")
+CON_COMMAND_F(css_dump_schema, "dump schema symbols", FCVAR_NONE)
 {
+    // ConVar_Register lets clients run every command of this library, so only accept the server.
+    if (context.GetPlayerSlot() != -1) return;
+
     std::ofstream output(utils::GamedataDirectory() + "/schema.json");
 
     CSchemaSystemTypeScope* pType = globals::schemaSystem->FindTypeScopeForModule(MODULE_PREFIX "server" MODULE_EXT);

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using CounterStrikeSharp.API;
@@ -126,6 +127,20 @@ public class CommandTests
         }
 
         Assert.Equal(new[] { -1 }, callerSlots);
+    }
+
+    [Fact]
+    public async Task DumpSchemaIgnoresClients()
+    {
+        var schemaPath = Path.Combine(Application.RootDirectory, "gamedata", "schema.json");
+        File.Delete(schemaPath);
+
+        NativeAPI.IssueClientCommandFromServer(0, "css_dump_schema");
+        Assert.False(File.Exists(schemaPath));
+
+        NativeAPI.IssueServerCommand("css_dump_schema");
+        await WaitOneFrame();
+        Assert.True(File.Exists(schemaPath));
     }
 
     [Fact]
