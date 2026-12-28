@@ -16,6 +16,7 @@
 
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
@@ -76,6 +77,8 @@ namespace CounterStrikeSharp.API.Core
         {
             return context =>
             {
+                Exception? error = null;
+
                 try
                 {
                     var scriptContext = new ScriptContext(context);
@@ -107,6 +110,8 @@ namespace CounterStrikeSharp.API.Core
                 }
                 catch (Exception e)
                 {
+                    error = e is TargetInvocationException { InnerException: { } inner } ? inner : e;
+
                     if ((e.InnerException ?? e) is Plugin.PluginTerminationException pluginEx)
                     {
                         return;
@@ -121,7 +126,17 @@ namespace CounterStrikeSharp.API.Core
                         RemoveSelf();
                     }
 
-                    _taskCompletionSource.TrySetResult();
+                    // A permanent reference must not keep the exception, and with it a plugin, in memory.
+                    if (error != null && Lifetime == FunctionLifetime.SingleUse)
+                    {
+                        _taskCompletionSource.TrySetException(error);
+                        // Marks it as observed: it is already logged, and RunOnTick and timers ignore the task.
+                        _ = CompletionTask.Exception;
+                    }
+                    else
+                    {
+                        _taskCompletionSource.TrySetResult();
+                    }
                 }
             };
         }

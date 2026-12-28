@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using CounterStrikeSharp.API.Core;
 using CounterStrikeSharp.API.Core.Plugin;
 using Microsoft.Extensions.Logging;
@@ -63,6 +64,63 @@ public class ServerTests
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => task);
         Assert.Empty(LoggedErrors);
+    }
+
+    [Fact]
+    public async Task SingleUseCallback_LogsTheExceptionAndPassesItToTheTask()
+    {
+        var error = new InvalidOperationException("boom");
+
+        var task = RunSingleUse(() => throw error);
+
+        Assert.Same(error, await Assert.ThrowsAsync<InvalidOperationException>(() => task));
+        Assert.Same(error, Assert.IsType<TargetInvocationException>(Assert.Single(LoggedErrors)).InnerException);
+    }
+
+    [Fact]
+    public async Task SingleUseCallback_PassesPluginTerminationToTheTaskWithoutLogging()
+    {
+        var task = RunSingleUse(() => throw new PluginTerminationException("done"));
+
+        await Assert.ThrowsAsync<PluginTerminationException>(() => task);
+        Assert.Empty(LoggedErrors);
+    }
+
+    [Fact]
+    public void SingleUseCallback_WithIgnoredTask_DoesNotRaiseUnobservedTaskException()
+    {
+        var unobserved = new List<Exception>();
+        EventHandler<UnobservedTaskExceptionEventArgs> handler = (_, e) =>
+        {
+            lock (unobserved) unobserved.AddRange(e.Exception.InnerExceptions);
+        };
+        TaskScheduler.UnobservedTaskException += handler;
+        try
+        {
+            FailAndIgnoreTask();
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        }
+        finally
+        {
+            TaskScheduler.UnobservedTaskException -= handler;
+        }
+
+        Assert.DoesNotContain(unobserved, x => x.Message == "ignored");
+    }
+
+    // Not inlined, so that no local keeps the task alive.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void FailAndIgnoreTask() => RunSingleUse(() => throw new InvalidOperationException("ignored"));
+
+    // Calls the callback as native code does for RunOnTickAsync.
+    private static unsafe Task RunSingleUse(Action callback)
+    {
+        var reference = FunctionReference.Create(callback, FunctionLifetime.SingleUse);
+        var context = new fxScriptContext();
+        ((delegate* unmanaged[Cdecl]<fxScriptContext*, void>)reference.GetFunctionPointer())(&context);
+        GC.KeepAlive(reference);
+        return reference.CompletionTask;
     }
 
     private static void Queue(bool nextFrame, Action task)

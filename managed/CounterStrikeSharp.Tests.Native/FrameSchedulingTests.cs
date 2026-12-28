@@ -184,6 +184,14 @@ public class FrameSchedulingTests
     }
 
     [Fact]
+    public async Task RunOnTickAsync_PassesTheExceptionToTheCaller()
+    {
+        var task = Server.RunOnTickAsync(Server.TickCount + 3, () => throw new InvalidOperationException("Expected by RunOnTickAsync test"));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => task.WaitAsync(TimeSpan.FromSeconds(2)));
+    }
+
+    [Fact]
     public async Task QueueTaskForFrame_PassesZeroedContext()
     {
         var tcs = new TaskCompletionSource<(int Arg0, IntPtr Arg1)>();
