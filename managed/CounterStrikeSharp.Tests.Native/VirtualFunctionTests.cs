@@ -1,5 +1,6 @@
 using System.Linq;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Runtime.Loader;
 using System.Threading.Tasks;
 using CounterStrikeSharp.API;
@@ -88,6 +89,54 @@ public class VirtualFunctionTests
         Assert.NotEqual(IntPtr.Zero, twoFlags.Handle);
         Assert.NotEqual(twoFlags.Handle, fourFlags.Handle);
         Assert.Equal(fourFlags.Handle, fourFlagsAgain.Handle);
+    }
+
+    [Fact]
+    public void VirtualFunction_SameTypeDifferentVTables_CreatesSeparateFunctions()
+    {
+        // Two objects, then their vtables with one function each. Nothing calls these functions.
+        var memory = Marshal.AllocHGlobal(4 * IntPtr.Size);
+        var (firstObject, secondObject) = (memory, memory + IntPtr.Size);
+        var (firstVTable, secondVTable) = (memory + 2 * IntPtr.Size, memory + 3 * IntPtr.Size);
+
+        try
+        {
+            Marshal.WriteIntPtr(firstObject, firstVTable);
+            Marshal.WriteIntPtr(secondObject, secondVTable);
+            Marshal.WriteIntPtr(firstVTable, 0x1000);
+            Marshal.WriteIntPtr(secondVTable, 0x2000);
+
+            AssertSeparate(
+                new VirtualFunctionVoid<CBaseEntity>(firstObject, 0),
+                new VirtualFunctionVoid<CBaseEntity>(secondObject, 0),
+                new VirtualFunctionVoid<CBaseEntity>(firstObject, 0));
+            AssertSeparate(
+                new VTable(firstVTable).GetFunctionWithReturn<CBaseEntity, int>(0),
+                new VTable(secondVTable).GetFunctionWithReturn<CBaseEntity, int>(0),
+                new VTable(firstVTable).GetFunctionWithReturn<CBaseEntity, int>(0));
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(memory);
+        }
+
+        static void AssertSeparate(NativeObject first, NativeObject second, NativeObject firstAgain)
+        {
+            Assert.NotEqual(IntPtr.Zero, first.Handle);
+            Assert.NotEqual(IntPtr.Zero, second.Handle);
+            Assert.NotEqual(first.Handle, second.Handle);
+            Assert.Equal(first.Handle, firstAgain.Handle);
+        }
+    }
+
+    [Fact]
+    public void VirtualFunction_SameSymbolDifferentBinary_IsNotShared()
+    {
+        var server = new VirtualFunctionVoid<IntPtr>("CCSGameRules", Addresses.ServerPath, 0);
+        var engine = new VirtualFunctionVoid<IntPtr>("CCSGameRules", Addresses.EnginePath, 0);
+
+        Assert.NotEqual(IntPtr.Zero, server.Handle);
+        Assert.Equal(IntPtr.Zero, engine.Handle);
     }
 
     [Fact]

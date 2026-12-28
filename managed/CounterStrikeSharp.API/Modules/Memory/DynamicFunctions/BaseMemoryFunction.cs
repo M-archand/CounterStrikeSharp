@@ -56,17 +56,32 @@ public abstract class BaseMemoryFunction : NativeObject
         return function;
     }
 
-    private static IntPtr CreateValveFunctionByOffset(string symbolName, int offset, DataType returnType,
-        DataType[] argumentTypes, Func<nint> nativeCaller)
+    // Object and vtable functions are not cached here: native code caches them by function address.
+    private static IntPtr CreateValveFunctionByOffset(IntPtr objectPtr, int offset, DataType returnType,
+        DataType[] argumentTypes)
     {
-        string constructKey = FunctionCacheKey($"{symbolName}_{offset}", returnType, argumentTypes);
+        try
+        {
+            return NativeAPI.CreateVirtualFunction(objectPtr, offset, argumentTypes.Length,
+                (int)returnType, argumentTypes.Cast<object>().ToArray());
+        }
+        catch (Exception)
+        {
+            return IntPtr.Zero;
+        }
+    }
 
-        if (!_createdOffsetFunctions.TryGetValue(constructKey, out var function))
+    private static IntPtr CreateValveFunctionBySymbol(string symbolName, string binaryPath, int offset, DataType returnType,
+        DataType[] argumentTypes)
+    {
+        var cacheKey = FunctionCacheKey($"{binaryPath}:{symbolName}_{offset}", returnType, argumentTypes);
+        if (!_createdOffsetFunctions.TryGetValue(cacheKey, out var function))
         {
             try
             {
-                function = nativeCaller();
-                _createdOffsetFunctions[constructKey] = function;
+                function = NativeAPI.CreateVirtualFunctionBySymbol(binaryPath, symbolName, offset, argumentTypes.Length,
+                    (int)returnType, argumentTypes.Cast<object>().ToArray());
+                _createdOffsetFunctions[cacheKey] = function;
             }
             catch (Exception)
             {
@@ -76,34 +91,18 @@ public abstract class BaseMemoryFunction : NativeObject
         return function;
     }
 
-    private static IntPtr CreateValveFunctionByOffset(IntPtr objectPtr, string symbolName, int offset, DataType returnType,
+    private static IntPtr CreateValveFunctionFromVTable(IntPtr vtable, int offset, DataType returnType,
         DataType[] argumentTypes)
     {
-        return CreateValveFunctionByOffset(symbolName, offset, returnType, argumentTypes, () =>
-        {
-            return NativeAPI.CreateVirtualFunction(objectPtr, offset, argumentTypes.Length,
-                (int)returnType, argumentTypes.Cast<object>().ToArray());
-        });
-    }
-
-    private static IntPtr CreateValveFunctionBySymbol(string symbolName, string binaryPath, int offset, DataType returnType,
-        DataType[] argumentTypes)
-    {
-        return CreateValveFunctionByOffset(symbolName, offset, returnType, argumentTypes, () =>
-        {
-            return NativeAPI.CreateVirtualFunctionBySymbol(binaryPath, symbolName, offset, argumentTypes.Length,
-                (int)returnType, argumentTypes.Cast<object>().ToArray());
-        });
-    }
-
-    private static IntPtr CreateValveFunctionFromVTable(string symbolName, IntPtr vtable, int offset, DataType returnType,
-        DataType[] argumentTypes)
-    {
-        return CreateValveFunctionByOffset(symbolName, offset, returnType, argumentTypes, () =>
+        try
         {
             return NativeAPI.CreateVirtualFunctionFromVTable(vtable, offset, argumentTypes.Length,
                 (int)returnType, argumentTypes.Cast<object>().ToArray());
-        });
+        }
+        catch (Exception)
+        {
+            return IntPtr.Zero;
+        }
     }
 
     public BaseMemoryFunction(string signature, DataType returnType, DataType[] parameters) : base(
@@ -120,7 +119,7 @@ public abstract class BaseMemoryFunction : NativeObject
     /// <b>WARNING:</b> this is only supposed to be used with <see cref="VirtualFunctionVoid{TArg1}"/> and <see cref="VirtualFunctionWithReturn{TArg1, TResult}"/> variants.
     /// </summary>
     internal BaseMemoryFunction(IntPtr objectPtr, string symbolName, int offset, DataType returnType, DataType[] parameters) : base(
-        CreateValveFunctionByOffset(objectPtr, symbolName, offset, returnType, parameters))
+        CreateValveFunctionByOffset(objectPtr, offset, returnType, parameters))
     {
     }
 
@@ -144,7 +143,7 @@ public abstract class BaseMemoryFunction : NativeObject
     /// <b>WARNING:</b> this is only supposed to be used with <see cref="VirtualFunctionVoid{TArg1}"/> and <see cref="VirtualFunctionWithReturn{TArg1, TResult}"/> variants.
     /// </summary>
     internal BaseMemoryFunction(string symbolName, IntPtr vtable, int offset, DataType returnType, DataType[] parameters) : base(
-        CreateValveFunctionFromVTable(symbolName, vtable, offset, returnType, parameters))
+        CreateValveFunctionFromVTable(vtable, offset, returnType, parameters))
     {
     }
 
