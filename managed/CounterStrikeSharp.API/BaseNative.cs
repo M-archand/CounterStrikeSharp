@@ -26,6 +26,7 @@ namespace CounterStrikeSharp.API
     public abstract class NativeObject
     {
         private IntPtr _handle;
+        private bool _expired;
 
         public virtual IntPtr Handle
         {
@@ -33,6 +34,7 @@ namespace CounterStrikeSharp.API
             {
                 if (_handle == IntPtr.Zero)
                 {
+                    if (_expired) throw ExpiredException(GetType());
                     EnsureNativeHandle();
                 }
 
@@ -42,6 +44,17 @@ namespace CounterStrikeSharp.API
         }
 
         internal IntPtr RawHandle => _handle;
+
+        /// <summary>Drops the pointer when the callback that received this object returns.</summary>
+        internal void Expire()
+        {
+            _handle = IntPtr.Zero;
+            _expired = true;
+        }
+
+        internal static ObjectDisposedException ExpiredException(Type type) => new(type.Name,
+            "This object is only valid during the callback that received it. " +
+            "Copy the values you need before Server.NextFrame, a timer or an await.");
 
         protected NativeObject(IntPtr pointer)
         {

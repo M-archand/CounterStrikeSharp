@@ -194,7 +194,11 @@ public class UserMessage : NativeObject, IDisposable
 
     private void ReleaseUnmanagedResources()
     {
-        Server.NextFrame(() => { NativeAPI.UsermessageDelete(this); });
+        Server.NextFrame(() =>
+        {
+            // A hooked message has no handle after its callback, and native code owns it.
+            if (RawHandle != IntPtr.Zero) NativeAPI.UsermessageDelete(this);
+        });
     }
 
     public void Dispose()

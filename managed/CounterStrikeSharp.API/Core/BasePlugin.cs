@@ -226,7 +226,14 @@ namespace CounterStrikeSharp.API.Core
                 var caller = (i != -1) ? new CCSPlayerController(NativeAPI.GetEntityFromIndex(i + 1)) : null;
 
                 var command = new CommandInfo(ptr, caller);
-                return handler.Invoke(caller, command);
+                try
+                {
+                    return handler.Invoke(caller, command);
+                }
+                finally
+                {
+                    command.Expire();
+                }
             });
 
             var subscriber = new CallbackSubscriber(handler, FunctionReference.CreateUnshared(wrappedHandler),

@@ -19,6 +19,9 @@ using System.Diagnostics;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
+using CounterStrikeSharp.API.Modules.Events;
+using CounterStrikeSharp.API.Modules.Memory.DynamicFunctions;
+using CounterStrikeSharp.API.Modules.UserMessages;
 using Microsoft.Extensions.Logging;
 
 namespace CounterStrikeSharp.API.Core
@@ -78,6 +81,7 @@ namespace CounterStrikeSharp.API.Core
             return context =>
             {
                 Exception? error = null;
+                object[] parameterList = [];
 
                 try
                 {
@@ -95,7 +99,7 @@ namespace CounterStrikeSharp.API.Core
                         return;
                     }
 
-                    var parameterList = _targetMethod.Method.GetParameters().Select((_, i) =>
+                    parameterList = _targetMethod.Method.GetParameters().Select((_, i) =>
                     {
                         var parameter = _targetMethod.Method.GetParameters()[i];
                         return scriptContext.GetArgument(parameter.ParameterType, i);
@@ -121,6 +125,12 @@ namespace CounterStrikeSharp.API.Core
                 }
                 finally
                 {
+                    // Native code owns these objects only during the call.
+                    foreach (var parameter in parameterList)
+                    {
+                        if (parameter is GameEvent or GameEventInfo or UserMessage or DynamicHook) ((NativeObject)parameter).Expire();
+                    }
+
                     if (Lifetime == FunctionLifetime.SingleUse)
                     {
                         RemoveSelf();

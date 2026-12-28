@@ -6,6 +6,7 @@ using System.Text.Json;
 using System.Threading.Tasks;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
+using CounterStrikeSharp.API.Core.Plugin;
 using CounterStrikeSharp.API.Modules.Commands;
 using Moq;
 using Xunit;
@@ -128,6 +129,79 @@ public class CommandTests
         }
 
         Assert.Equal(new[] { -1 }, callerSlots);
+    }
+
+    [Theory]
+    [InlineData("css_test_late_info a b", CommandCallingContext.Console)]
+    [InlineData("say !test_late_info a b", CommandCallingContext.Chat)]
+    public async Task CommandInfo_OneFrameLater_KeepsOnlyTheContext(string command, CommandCallingContext context)
+    {
+        await WaitOneFrame();
+
+        var received = new List<(CommandInfo Info, int ArgCount)>();
+        CommandInfo.CommandCallback first = (_, info) => received.Add((info, info.ArgCount));
+        CommandInfo.CommandCallback second = (_, info) =>
+        {
+            received.Add((info, info.ArgCount));
+            // Unlike other exceptions, this one is not logged.
+            throw new PluginTerminationException("test");
+        };
+
+        NativeTestsPlugin.Instance.AddCommand("css_test_late_info", "description", first);
+        NativeTestsPlugin.Instance.AddCommand("css_test_late_info", "description", second);
+        try
+        {
+            NativeAPI.IssueServerCommand(command);
+            await WaitUntilAsync(() => received.Count > 0, "the command");
+        }
+        finally
+        {
+            NativeTestsPlugin.Instance.RemoveCommand("css_test_late_info", first);
+            NativeTestsPlugin.Instance.RemoveCommand("css_test_late_info", second);
+        }
+
+        // Both handlers get the same object, so it must stay valid until the last one returns.
+        Assert.Equal(new[] { 3, 3 }, received.Select(x => x.ArgCount));
+        await WaitOneFrame();
+        AssertExpired(received[0].Info, context);
+    }
+
+    [Fact]
+    public async Task CommandListenerInfo_OneFrameLater_KeepsOnlyTheContext()
+    {
+        await WaitOneFrame();
+
+        CommandInfo? received = null;
+        var argString = "";
+        CommandInfo.CommandListenerCallback handler = (_, info) =>
+        {
+            (received, argString) = (info, info.ArgString);
+            return HookResult.Continue;
+        };
+
+        NativeTestsPlugin.Instance.AddCommandListener("say", handler);
+        try
+        {
+            NativeAPI.IssueServerCommand("say late listener");
+            await WaitUntilAsync(() => received != null, "the command listener");
+        }
+        finally
+        {
+            NativeTestsPlugin.Instance.RemoveCommandListener("say", handler, HookMode.Pre);
+        }
+
+        Assert.Equal("late listener", argString);
+        await WaitOneFrame();
+        AssertExpired(received!, CommandCallingContext.Console);
+    }
+
+    private static void AssertExpired(CommandInfo info, CommandCallingContext context)
+    {
+        Assert.Throws<ObjectDisposedException>(() => info.ArgCount);
+        Assert.Throws<ObjectDisposedException>(() => info.GetArg(0));
+        Assert.Equal(context, info.CallingContext);
+        Assert.Null(info.CallingPlayer);
+        Assert.Null(Record.Exception(() => info.ReplyToCommand("late reply")));
     }
 
     [Fact]

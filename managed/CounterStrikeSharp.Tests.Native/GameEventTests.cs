@@ -49,6 +49,41 @@ public class GameEventTests
         }
     }
 
+    [Theory]
+    [InlineData(HookMode.Pre)]
+    [InlineData(HookMode.Post)]
+    public async Task HookedEvent_OneFrameLater_Throws(HookMode mode)
+    {
+        await WaitOneFrame();
+
+        EventHideDeathpanel? received = null;
+        GameEventInfo? receivedInfo = null;
+        var name = "";
+        var dontBroadcast = false;
+        BasePlugin.GameEventHandler<EventHideDeathpanel> handler = (@event, info) =>
+        {
+            (received, receivedInfo, name, dontBroadcast) = (@event, info, @event.EventName, info.DontBroadcast);
+            return HookResult.Continue;
+        };
+
+        NativeTestsPlugin.Instance.RegisterEventHandler(handler, mode);
+        try
+        {
+            new EventHideDeathpanel(true).FireEvent(true);
+        }
+        finally
+        {
+            NativeTestsPlugin.Instance.DeregisterEventHandler(handler, mode);
+        }
+
+        Assert.Equal("hide_deathpanel", name);
+        Assert.True(dontBroadcast);
+        await WaitOneFrame();
+        Assert.Throws<ObjectDisposedException>(() => received!.EventName);
+        Assert.Throws<ObjectDisposedException>(() => received!.Set("late", 1));
+        Assert.Throws<ObjectDisposedException>(() => receivedInfo!.DontBroadcast);
+    }
+
     [Fact]
     public void CreateEvent_ReturnsValidPointer()
     {

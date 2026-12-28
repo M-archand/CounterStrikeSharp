@@ -194,6 +194,46 @@ public class UserMessageTests
     }
 
     [Fact]
+    public async Task HookedUserMessage_OneFrameLater_Throws()
+    {
+        await WaitOneFrame();
+
+        var id = UserMessage.FindIdByName("TextMsg");
+        UserMessage? received = null;
+        UserMessage.UserMessageHandler handler = message =>
+        {
+            // The game can send other messages of this type.
+            if (message.GetRepeatedFieldCount("param") == 1 && message.ReadString("param", 0) == "css_late_use") received = message;
+            return HookResult.Continue;
+        };
+
+        using var sent = UserMessage.FromPartialName("TextMsg");
+        sent.SetInt("dest", 2);
+        sent.AddString("param", "css_late_use");
+        sent.Recipients.AddAllPlayers();
+
+        NativeTestsPlugin.Instance.HookUserMessage(id, handler);
+        try
+        {
+            sent.Send();
+            await WaitUntilAsync(() => received != null, "the hooked user message");
+        }
+        finally
+        {
+            NativeTestsPlugin.Instance.UnhookUserMessage(id, handler);
+        }
+
+        await WaitOneFrame();
+        Assert.Throws<ObjectDisposedException>(() => received!.Id);
+        Assert.Throws<ObjectDisposedException>(() => received!.ReadString("param", 0));
+        Assert.Throws<ObjectDisposedException>(() => received!.SetInt("dest", 1));
+        Assert.Throws<ObjectDisposedException>(() => received!.Send());
+
+        // The message of the plugin is not affected.
+        Assert.Equal(id, sent.Id);
+    }
+
+    [Fact]
     public void ThrowNativeError_WithAPercentSignInThePassedString_ReportsItLiterally()
     {
         var message = UserMessage.FromPartialName("TextMsg");

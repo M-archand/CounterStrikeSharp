@@ -65,6 +65,18 @@ public class CommandManager : ICommandManager
         if (caller == null && playerSlot != -1) return;
         var info = new CommandInfo(commandInfo, caller);
 
+        try
+        {
+            ExecuteCommand(caller, info);
+        }
+        finally
+        {
+            info.Expire();
+        }
+    }
+
+    private void ExecuteCommand(CCSPlayerController? caller, CommandInfo info)
+    {
         var name = info.GetArg(0).ToLower();
 
         using var temporaryCulture = new WithTemporaryCulture(caller.GetLanguage());

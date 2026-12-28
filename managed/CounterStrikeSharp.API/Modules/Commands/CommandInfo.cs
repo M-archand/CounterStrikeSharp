@@ -31,12 +31,24 @@ namespace CounterStrikeSharp.API.Modules.Commands
 
         public CCSPlayerController? CallingPlayer { get; }
         
-        public IntPtr Handle { get; }
+        private readonly IntPtr _handle;
+        private bool _expired;
+        private CommandCallingContext? _callingContext;
+
+        public IntPtr Handle => _expired ? throw NativeObject.ExpiredException(GetType()) : _handle;
         
         internal CommandInfo(IntPtr pointer, CCSPlayerController? player) 
         {
-            Handle = pointer;
+            _handle = pointer;
             CallingPlayer = player;
+        }
+
+        /// <summary>Drops the pointer when the callback that received this object returns.</summary>
+        internal void Expire()
+        {
+            _expired = true;
+            // A late ReplyToCommand still needs it.
+            _callingContext ??= NativeAPI.CommandGetCallingContext(_handle);
         }
 
         public int ArgCount => NativeAPI.CommandGetArgCount(Handle);
@@ -51,7 +63,7 @@ namespace CounterStrikeSharp.API.Modules.Commands
         /// <summary>
         /// Whether or not the command was sent via Console or Chat.
         /// </summary>
-        public CommandCallingContext CallingContext => NativeAPI.CommandGetCallingContext(Handle);
+        public CommandCallingContext CallingContext => _callingContext ??= NativeAPI.CommandGetCallingContext(Handle);
         
         [Obsolete("Console parameter is now automatically set based on the context of the command.", true)]
         public void ReplyToCommand(string message, bool console = false) {
