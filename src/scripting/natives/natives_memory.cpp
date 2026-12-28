@@ -174,7 +174,7 @@ ValveFunction* CreateVirtualFunctionBySymbol(ScriptContext& script_context)
         return nullptr;
     }
 
-    auto function_addr = static_cast<void**>(vtable)[vtable_offset];
+    auto function_addr = vtable_offset >= 0 ? static_cast<void**>(vtable)[vtable_offset] : nullptr;
 
     if (function_addr == nullptr)
     {
@@ -226,7 +226,7 @@ ValveFunction* CreateVirtualFunctionFromVTable(ScriptContext& script_context)
         return nullptr;
     }
 
-    auto* function_addr = static_cast<void**>(vtable)[vtable_offset];
+    auto* function_addr = vtable_offset >= 0 ? static_cast<void**>(vtable)[vtable_offset] : nullptr;
 
     if (function_addr == nullptr)
     {
@@ -272,14 +272,20 @@ ValveFunction* CreateVirtualFunction(ScriptContext& script_context)
     auto num_arguments = script_context.GetArgument<int>(2);
     auto return_type = script_context.GetArgument<DataType_t>(3);
 
-    void** vtable = *(void***)ptr;
+    void** vtable = ptr ? *(void***)ptr : nullptr;
     if (!vtable)
     {
         script_context.ThrowNativeError("Failed to get the virtual function table.");
         return nullptr;
     }
 
-    auto function_addr = (void*)vtable[vtable_offset];
+    auto function_addr = vtable_offset >= 0 ? vtable[vtable_offset] : nullptr;
+
+    if (function_addr == nullptr)
+    {
+        script_context.ThrowNativeError("Could not find virtual function at offset %i", vtable_offset);
+        return nullptr;
+    }
 
     auto args = std::vector<DataType_t>();
     for (int i = 0; i < num_arguments; i++)
@@ -366,6 +372,12 @@ int GetNetworkVectorSize(ScriptContext& script_context)
 {
     auto vec = script_context.GetArgument<CUtlVector<void*>*>(0);
 
+    if (!vec)
+    {
+        script_context.ThrowNativeError("Invalid vector pointer");
+        return 0;
+    }
+
     return vec->Count();
 }
 
@@ -374,12 +386,30 @@ void* GetNetworkVectorElementAt(ScriptContext& script_context)
     auto vec = script_context.GetArgument<CUtlVector<CEntityHandle>*>(0);
     auto index = script_context.GetArgument<int>(1);
 
+    if (!vec)
+    {
+        script_context.ThrowNativeError("Invalid vector pointer");
+        return nullptr;
+    }
+
+    if (!vec->IsValidIndex(index))
+    {
+        script_context.ThrowNativeError("Vector index %i is out of range, the vector has %i elements", index, vec->Count());
+        return nullptr;
+    }
+
     return &vec->Element(index);
 }
 
 void RemoveAllNetworkVectorElements(ScriptContext& script_context)
 {
     auto vec = script_context.GetArgument<CUtlVector<CEntityHandle>*>(0);
+
+    if (!vec)
+    {
+        script_context.ThrowNativeError("Invalid vector pointer");
+        return;
+    }
 
     vec->RemoveAll();
 }

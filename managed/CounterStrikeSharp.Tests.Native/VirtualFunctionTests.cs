@@ -139,6 +139,32 @@ public class VirtualFunctionTests
         Assert.Equal(IntPtr.Zero, engine.Handle);
     }
 
+    // Aborts the server when the native library is older than this test.
+    [Fact]
+    public void VirtualFunction_InvalidObjectOrOffset_ThrowsInsteadOfCrashing()
+    {
+        // An object, then its vtable with one empty entry.
+        var memory = Marshal.AllocHGlobal(2 * IntPtr.Size);
+
+        try
+        {
+            Marshal.WriteIntPtr(memory, memory + IntPtr.Size);
+            Marshal.WriteIntPtr(memory, IntPtr.Size, IntPtr.Zero);
+
+            Assert.Throws<NativeException>(() => VirtualFunction.CreateVoid<IntPtr>(IntPtr.Zero, 0));
+            Assert.Throws<NativeException>(() => VirtualFunction.CreateVoid<IntPtr>(memory, 0));
+            Assert.Throws<NativeException>(() => VirtualFunction.CreateVoid<IntPtr>(memory, -1));
+
+            Assert.Equal(IntPtr.Zero, new VirtualFunctionVoid<IntPtr>(IntPtr.Zero, 0).Handle);
+            Assert.Equal(IntPtr.Zero, new VTable(memory + IntPtr.Size).GetFunctionVoid<IntPtr>(-1).Handle);
+            Assert.Equal(IntPtr.Zero, new VirtualFunctionVoid<IntPtr>("CCSGameRules", -1).Handle);
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(memory);
+        }
+    }
+
     [Fact]
     public async Task MemoryHook_PluginDispose_RemovesTheHooksAndReleasesTheHandlers()
     {
