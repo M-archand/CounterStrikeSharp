@@ -14,9 +14,10 @@ public sealed class PlayerCapability<T>
 
     public T? Get(CCSPlayerController entity)
     {
-        foreach (var provider in Providers[Name])
+        // The newest provider wins, because a reloaded plugin registers its provider again.
+        if (Providers.TryGetValue(Name, out var providers) && providers.Count > 0)
         {
-            return provider(entity);
+            return providers[^1](entity);
         }
 
         return default;
