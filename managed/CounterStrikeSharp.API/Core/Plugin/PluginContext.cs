@@ -16,7 +16,6 @@
 
 using System.Linq;
 using System.Reflection;
-using System.Threading.Tasks;
 using CounterStrikeSharp.API.Core.Attributes;
 using CounterStrikeSharp.API.Core.Capabilities;
 using CounterStrikeSharp.API.Core.Commands;
@@ -76,19 +75,7 @@ namespace CounterStrikeSharp.API.Core.Plugin
             _path = path;
             PluginId = id;
 
-            Loader = PluginLoader.CreateFromAssemblyFile(path,
-                new[]
-                {
-                    typeof(IPlugin), typeof(ILogger), typeof(IServiceCollection), typeof(IPluginServiceCollection<>),
-                    typeof(ICommandManager)
-                }, config =>
-                {
-                    config.EnableHotReload = CoreConfig.PluginHotReloadEnabled;
-                    // Without this, replacing the DLL file changes the running plugin.
-                    config.LoadInMemory = true;
-                    config.IsUnloadable = true;
-                    config.PreferSharedTypes = true;
-                });
+            Loader = CreateLoader();
 
             if (CoreConfig.PluginHotReloadEnabled)
             {
@@ -109,32 +96,45 @@ namespace CounterStrikeSharp.API.Core.Plugin
                     });
                 };
 
+                // Each change restarts the wait, because a copy raises several events.
+                var reloadTimer = new Timer(_ => Server.NextWorldUpdate(Reload));
+                _fileWatcher.Changed += (s, e) => reloadTimer.Change(200, Timeout.Infinite);
+
                 _fileWatcher.Filter = "*.dll";
                 _fileWatcher.EnableRaisingEvents = true;
-                Loader.Reloaded += async (s, e) => await OnReloadedAsync(s, e);
             }
         }
 
-        private Task OnReloadedAsync(object sender, PluginReloadedEventArgs eventargs)
+        private PluginLoader CreateLoader()
         {
-            Server.NextWorldUpdate(() =>
-            {
-                _logger.LogInformation("Reloading plugin {Name}", Plugin.ModuleName);
-                Loader = eventargs.Loader;
-                Unload(hotReload: true);
-                Load(hotReload: true);
-                Plugin.OnAllPluginsLoaded(hotReload: true);
-            });
+            return PluginLoader.CreateFromAssemblyFile(_path,
+                new[]
+                {
+                    typeof(IPlugin), typeof(ILogger), typeof(IServiceCollection), typeof(IPluginServiceCollection<>),
+                    typeof(ICommandManager)
+                }, config =>
+                {
+                    // Without this, replacing the DLL file changes the running plugin.
+                    config.LoadInMemory = true;
+                    config.IsUnloadable = true;
+                    config.PreferSharedTypes = true;
+                });
+        }
 
-            return Task.CompletedTask;
+        private void Reload()
+        {
+            _logger.LogInformation("Reloading plugin {Name}", Plugin.ModuleName);
+            Unload(hotReload: true);
+            Load(hotReload: true);
+            Plugin.OnAllPluginsLoaded(hotReload: true);
         }
 
         public void Load(bool hotReload = false)
         {
             if (State == PluginState.Loaded) return;
 
-            // Without hot reload, only a new load context can read a replaced DLL.
-            if (State == PluginState.Unloaded && _fileWatcher == null) Loader.Reload();
+            // Unload disposed the loader, and only a new load context can read a replaced DLL.
+            if (State == PluginState.Unloaded) Loader = CreateLoader();
 
             using (Loader.EnterContextualReflection())
             {
@@ -292,8 +292,8 @@ namespace CounterStrikeSharp.API.Core.Plugin
             }
             finally
             {
-                // The log comes last, because the others can still write to it.
-                foreach (var disposable in new IDisposable[] { Plugin, _serviceScope, ServiceProvider, _pluginLog })
+                // The first three can still write to the log and still need the load context.
+                foreach (var disposable in new IDisposable[] { Plugin, _serviceScope, ServiceProvider, _pluginLog, Loader })
                 {
                     try
                     {

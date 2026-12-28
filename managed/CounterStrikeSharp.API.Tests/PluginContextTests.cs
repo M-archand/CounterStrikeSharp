@@ -10,6 +10,7 @@ using CounterStrikeSharp.API.Modules.Commands;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 
 namespace CounterStrikeSharp.API.Tests;
@@ -59,45 +60,55 @@ public class PluginContextTests
     [Fact]
     public async Task ReplacedDll_WithHotReloadDisabled_IsUsedOnlyAfterManualReload()
     {
-        var coreConfig = typeof(CoreConfig).GetField("_coreConfig", BindingFlags.NonPublic | BindingFlags.Static)!.GetValue(null)!;
-        var hotReloadEnabled = coreConfig.GetType().GetProperty(nameof(CoreConfig.PluginHotReloadEnabled))!;
-        var previousValue = hotReloadEnabled.GetValue(coreConfig);
-        var directory = Directory.CreateTempSubdirectory("css-hot-reload-");
-        var host = new Mock<IScriptHostConfiguration>();
-        host.SetupGet(x => x.RootPath).Returns(TestUtils.GetTestPath(""));
+        using var plugin = new RunningPlugin(hotReload: false);
+        var assembly = plugin.Context.Plugin.GetType().Assembly;
 
-        try
-        {
-            hotReloadEnabled.SetValue(coreConfig, false);
-            var path = Path.Combine(directory.FullName, "ReplacedPlugin.dll");
-            var dll = File.ReadAllBytes(typeof(InvalidConfigPlugin).Assembly.Location);
-            File.WriteAllBytes(path, dll);
+        var newVersion = plugin.ReplaceDll();
+        await Task.Delay(1000);
 
-            var context = new PluginContext(Mock.Of<IServiceProvider>(), Mock.Of<ICommandManager>(), host.Object, path, 1);
-            Assert.Throws<TargetInvocationException>(() => context.Load());
-            var assembly = context.Plugin.GetType().Assembly;
-            var contextUnloaded = false;
-            AssemblyLoadContext.GetLoadContext(assembly)!.Unloading += _ => contextUnloaded = true;
+        Assert.Equal(["load"], plugin.Events);
+        // A path here means that the file is mapped, and replacing it changes the running plugin.
+        Assert.Empty(assembly.Location);
 
-            // A different module version ID makes the copy a new build of the same plugin.
-            var newVersion = Guid.NewGuid();
-            var versionOffset = dll.AsSpan().IndexOf(typeof(InvalidConfigPlugin).Module.ModuleVersionId.ToByteArray());
-            newVersion.ToByteArray().CopyTo(dll, versionOffset);
-            File.WriteAllBytes(path, dll);
-            await Task.Delay(1000);
+        plugin.Context.Unload();
+        Assert.Equal(["load", "plugin unload", "command removal", "context unload"], plugin.Events);
+        plugin.Context.Load();
+        Assert.Equal(newVersion, plugin.LoadedVersion);
+    }
 
-            Assert.False(contextUnloaded);
-            // A path here means that the file is mapped, and replacing it changes the running plugin.
-            Assert.Empty(assembly.Location);
+    [Fact]
+    public async Task ReplacedDll_WithHotReload_ReloadsOnceAndUnloadsThePluginBeforeItsContext()
+    {
+        using var plugin = new RunningPlugin(hotReload: true);
 
-            Assert.Throws<TargetInvocationException>(() => context.Load());
-            Assert.Equal(newVersion, context.Plugin.GetType().Module.ModuleVersionId);
-        }
-        finally
-        {
-            hotReloadEnabled.SetValue(coreConfig, previousValue);
-            directory.Delete(true);
-        }
+        plugin.ReplaceDll();
+        plugin.ReplaceDll();
+        var newVersion = plugin.ReplaceDll();
+        await Task.Delay(1000);
+
+        // The reload waits for the game thread, and the running plugin still needs its load context.
+        Assert.Equal(["load"], plugin.Events);
+
+        await plugin.RunWorldUpdatesUntil(() => plugin.LoadedVersion == newVersion);
+        Assert.Equal(["load", "plugin unload", "command removal", "context unload", "load"], plugin.Events);
+        Assert.Equal(PluginState.Loaded, plugin.Context.State);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ReplacedDll_WithHotReload_LoadsAnUnloadedPlugin(bool deleted)
+    {
+        using var plugin = new RunningPlugin(hotReload: true);
+
+        if (deleted) File.Delete(plugin.DllPath);
+        else plugin.Context.Unload();
+        await plugin.RunWorldUpdatesUntil(() => plugin.Context.State == PluginState.Unloaded);
+        Assert.Equal(["load", "plugin unload", "command removal", "context unload"], plugin.Events);
+
+        var newVersion = plugin.ReplaceDll();
+        await plugin.RunWorldUpdatesUntil(() => plugin.Context.State == PluginState.Loaded);
+        Assert.Equal(newVersion, plugin.LoadedVersion);
     }
 
     [Theory]
@@ -170,10 +181,88 @@ public class PluginContextTests
             directory.Delete(true);
         }
     }
+
+    // Loads a copy of this assembly from its own directory, and records what happens to the plugin.
+    private sealed class RunningPlugin : IDisposable
+    {
+        private readonly DirectoryInfo _directory = Directory.CreateTempSubdirectory("css-hot-reload-");
+        private readonly byte[] _dll = File.ReadAllBytes(typeof(InvalidConfigPlugin).Assembly.Location);
+        private readonly int _versionOffset;
+
+        public PluginContext Context { get; }
+        public string DllPath { get; }
+        public List<string> Events { get; } = new();
+        public Guid LoadedVersion => Context.Plugin.GetType().Module.ModuleVersionId;
+
+        public RunningPlugin(bool hotReload)
+        {
+            // World updates log through Application.Instance.
+            _ = new Application(NullLoggerFactory.Instance, null!, null!, null!, null!, null!, null!, null!, null!);
+            _versionOffset = _dll.AsSpan().IndexOf(typeof(InvalidConfigPlugin).Module.ModuleVersionId.ToByteArray());
+            DllPath = Path.Combine(_directory.FullName, InvalidConfigPlugin.ValidCopyName);
+            File.WriteAllBytes(DllPath, _dll);
+
+            var host = new Mock<IScriptHostConfiguration>();
+            host.SetupGet(x => x.RootPath).Returns(_directory.FullName);
+            var commandManager = new Mock<ICommandManager>();
+            commandManager.Setup(x => x.RegisterCommand(It.IsAny<CommandDefinition>())).Callback(() => Events.Add("load"));
+            commandManager.Setup(x => x.RemoveCommand(It.IsAny<CommandDefinition>())).Callback(() => Events.Add("command removal"));
+
+            var coreConfig = typeof(CoreConfig).GetField("_coreConfig", BindingFlags.NonPublic | BindingFlags.Static)!.GetValue(null)!;
+            var hotReloadEnabled = coreConfig.GetType().GetProperty(nameof(CoreConfig.PluginHotReloadEnabled))!;
+            var previousValue = hotReloadEnabled.GetValue(coreConfig);
+            try
+            {
+                hotReloadEnabled.SetValue(coreConfig, hotReload);
+                Context = new PluginContext(Mock.Of<IServiceProvider>(), commandManager.Object, host.Object, DllPath, 1);
+            }
+            finally
+            {
+                hotReloadEnabled.SetValue(coreConfig, previousValue);
+            }
+
+            Context.Load();
+            // The plugin logs only in its Unload.
+            var logger = new Mock<ILogger>();
+            logger.Setup(x => x.Log(It.IsAny<LogLevel>(), It.IsAny<EventId>(), It.IsAny<It.IsAnyType>(), It.IsAny<Exception>(),
+                It.IsAny<Func<It.IsAnyType, Exception?, string>>())).Callback(() => Events.Add("plugin unload"));
+            Context.Plugin.Logger = logger.Object;
+            AssemblyLoadContext.GetLoadContext(Context.Plugin.GetType().Assembly)!.Unloading += _ => Events.Add("context unload");
+        }
+
+        // A different module version ID makes the copy a new build of the same plugin.
+        public Guid ReplaceDll()
+        {
+            var newVersion = Guid.NewGuid();
+            newVersion.ToByteArray().CopyTo(_dll, _versionOffset);
+            File.WriteAllBytes(DllPath, _dll);
+            return newVersion;
+        }
+
+        public async Task RunWorldUpdatesUntil(Func<bool> condition)
+        {
+            for (var attempt = 0; attempt < 200 && !condition(); attempt++)
+            {
+                await Task.Delay(50);
+                Server.OnWorldUpdate();
+            }
+
+            Assert.True(condition());
+        }
+
+        public void Dispose()
+        {
+            Context.Unload();
+            _directory.Delete(true);
+        }
+    }
 }
 
 public class InvalidConfigPlugin : IPlugin
 {
+    // Only a copy of the DLL with this name has a valid config.
+    public const string ValidCopyName = "ValidConfigPlugin.dll";
+
     private readonly CommandDefinition _command = new("css_invalid_config", "", (_, _) => { });
 
     public InvalidConfigPlugin() { }
@@ -190,8 +279,11 @@ public class InvalidConfigPlugin : IPlugin
     public ICommandManager CommandManager { get; set; } = null!;
 
     public void RegisterAllAttributes(object instance) => CommandManager.RegisterCommand(_command);
-    public void InitializeConfig(object instance, Type pluginType) =>
+    public void InitializeConfig(object instance, Type pluginType)
+    {
+        if (Path.GetFileName(((IPlugin)instance).ModulePath) == ValidCopyName) return;
         throw new TargetInvocationException(new InvalidOperationException("bad config"));
+    }
     public void Load(bool hotReload) { }
     public void Unload(bool hotReload)
     {
