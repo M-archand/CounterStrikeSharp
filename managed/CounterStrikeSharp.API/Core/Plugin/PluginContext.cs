@@ -176,8 +176,8 @@ namespace CounterStrikeSharp.API.Core.Plugin
                 });
 
                 Type interfaceType = typeof(IPluginServiceCollection<>).MakeGenericType(pluginType);
-                Type[] serviceCollectionConfiguratorTypes = AppDomain.CurrentDomain.GetAssemblies()
-                    .SelectMany(assembly => assembly.GetTypes())
+                // Other assemblies can belong to an unloaded plugin, and then GetTypes can throw.
+                Type[] serviceCollectionConfiguratorTypes = defaultAssembly.GetTypes()
                     .Where(type => interfaceType.IsAssignableFrom(type) && !type.IsInterface && !type.IsAbstract)
                     .ToArray();
 

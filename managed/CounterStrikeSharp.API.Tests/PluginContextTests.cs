@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Reflection.Emit;
 using System.Runtime.Loader;
 using System.Text.RegularExpressions;
 using CounterStrikeSharp.API.Core;
@@ -121,6 +122,27 @@ public class PluginContextTests
         var log = LoadTwice(Mock.Of<ICommandManager>());
 
         Assert.Equal(2, Regex.Matches(log, "service disposed").Count);
+    }
+
+    [Fact]
+    public void Load_IgnoresAnotherAssemblyThatCannotLoadItsTypes()
+    {
+        // Like an assembly of an unloaded plugin, which cannot load its dependencies any more.
+        var missing = new PersistedAssemblyBuilder(new AssemblyName("Missing"), typeof(object).Assembly);
+        var missingType = missing.DefineDynamicModule("Missing").DefineType("Missing", TypeAttributes.Public).CreateType();
+        var broken = new PersistedAssemblyBuilder(new AssemblyName("Broken"), typeof(object).Assembly);
+        broken.DefineDynamicModule("Broken").DefineType("Broken", TypeAttributes.Public, missingType).CreateType();
+        using var dll = new MemoryStream();
+        broken.Save(dll);
+        dll.Position = 0;
+        var assembly = new AssemblyLoadContext(null, isCollectible: true).LoadFromStream(dll);
+        Assert.Throws<ReflectionTypeLoadException>(assembly.GetTypes);
+
+        var log = LoadTwice(Mock.Of<ICommandManager>());
+
+        // The service collection of the plugin itself is still used.
+        Assert.Equal(2, Regex.Matches(log, "service disposed").Count);
+        GC.KeepAlive(assembly);
     }
 
     // The config error makes each Load call Unload. Returns the text of the plugin log.
