@@ -16,6 +16,7 @@
 
 using System.Globalization;
 using System.Linq;
+using System.Runtime.ExceptionServices;
 using System.Text;
 using System.Threading.Tasks;
 using CounterStrikeSharp.API.Core.Commands;
@@ -77,13 +78,7 @@ namespace CounterStrikeSharp.API.Core
 
         public void Start()
         {
-            AppDomain.CurrentDomain.UnhandledException += (sender, e) =>
-            {
-                if ((e.ExceptionObject as Exception) is PluginTerminationException pluginEx)
-                {
-                    return;
-                }
-            };
+            HandlePluginTerminations();
 
             TaskScheduler.UnobservedTaskException += (sender, e) =>
             {
@@ -129,6 +124,19 @@ namespace CounterStrikeSharp.API.Core
             }
 
             Server.Initialize();
+        }
+
+        // Without this handler, TerminateSelf ends the process on another thread or in an async void method.
+        internal void HandlePluginTerminations()
+        {
+            try
+            {
+                ExceptionHandling.SetUnhandledExceptionHandler(e => e is PluginTerminationException);
+            }
+            catch (InvalidOperationException e)
+            {
+                Logger.LogWarning(e, "Another unhandled exception handler is already set. TerminateSelf can stop the server when a plugin calls it outside the game thread");
+            }
         }
 
         [RequiresPermissions("@css/generic")]

@@ -42,19 +42,57 @@ public class PluginContextTests
         commandManager.Verify(x => x.RegisterCommand(It.IsAny<CommandDefinition>()), Times.Exactly(2));
     }
 
-    [Fact]
-    public async Task TerminateSelf_OnThreadPool_ThrowsTerminationAndDefersTheRest()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TerminateSelf_OutsideTheGameThread_UnloadsInTheNextWorldUpdate(bool threadPool)
     {
-        var context = new PluginContext(Mock.Of<IServiceProvider>(), Mock.Of<ICommandManager>(), Mock.Of<IScriptHostConfiguration>(),
-            typeof(InvalidConfigPlugin).Assembly.Location, 1);
+        using var plugin = new RunningPlugin(hotReload: false);
+        Exception? error = null;
+        using var finished = new ManualResetEventSlim();
+        void Terminate()
+        {
+            error = Record.Exception(() => ((ISelfPluginControl)plugin.Context).TerminateSelf("done"));
+            finished.Set();
+        }
 
-        var error = await Assert.ThrowsAsync<PluginTerminationException>(() =>
-            Task.Run(() => ((ISelfPluginControl)context).TerminateSelf("done")));
+        // This thread must block, because the thread pool can reuse it after an await.
+        if (threadPool) ThreadPool.UnsafeQueueUserWorkItem(_ => Terminate(), null);
+        else new Thread(Terminate).Start();
+        finished.Wait();
 
-        Assert.Equal("done", error.TerminationReason);
-        Assert.Null(context.TerminationReason);
-        Server.OnTick();
-        Assert.Equal("done", context.TerminationReason);
+        Assert.Equal("done", Assert.IsType<PluginTerminationException>(error).TerminationReason);
+        Assert.Equal(["load"], plugin.Events);
+        Assert.Equal(PluginState.Loaded, plugin.Context.State);
+
+        Server.OnWorldUpdate();
+        Assert.Equal(["load", "plugin unload", "command removal", "context unload"], plugin.Events);
+        Assert.Equal("done", plugin.Context.TerminationReason);
+    }
+
+    [Theory]
+    [InlineData("bad map")]
+    [InlineData("")]
+    public void Load_UnloadsThePlugin_WhenItHoldsBackTheTermination(string reason)
+    {
+        using var plugin = new RunningPlugin(hotReload: false);
+        plugin.Context.Unload();
+
+        // An async void method would report the exception to xunit instead.
+        AppContext.SetData(InvalidConfigPlugin.LoadCallback,
+            () => { Record.Exception(() => ((ISelfPluginControl)plugin.Context).TerminateSelf(reason)); });
+        try
+        {
+            plugin.Context.Load();
+        }
+        finally
+        {
+            AppContext.SetData(InvalidConfigPlugin.LoadCallback, null);
+        }
+
+        Assert.Equal(PluginState.Unloaded, plugin.Context.State);
+        Assert.Equal(reason, plugin.Context.TerminationReason);
+        Assert.Equal("command removal", plugin.Events.Last());
     }
 
     [Fact]
@@ -262,6 +300,8 @@ public class InvalidConfigPlugin : IPlugin
 {
     // Only a copy of the DLL with this name has a valid config.
     public const string ValidCopyName = "ValidConfigPlugin.dll";
+    // The copy has its own statics, but it shares AppContext with the test.
+    public const string LoadCallback = "InvalidConfigPlugin.Load";
 
     private readonly CommandDefinition _command = new("css_invalid_config", "", (_, _) => { });
 
@@ -284,7 +324,7 @@ public class InvalidConfigPlugin : IPlugin
         if (Path.GetFileName(((IPlugin)instance).ModulePath) == ValidCopyName) return;
         throw new TargetInvocationException(new InvalidOperationException("bad config"));
     }
-    public void Load(bool hotReload) { }
+    public void Load(bool hotReload) => (AppContext.GetData(LoadCallback) as Action)?.Invoke();
     public void Unload(bool hotReload)
     {
         Logger.LogInformation("before cleanup");

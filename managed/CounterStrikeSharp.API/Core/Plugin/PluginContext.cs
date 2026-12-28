@@ -56,6 +56,8 @@ namespace CounterStrikeSharp.API.Core.Plugin
         private readonly string _path;
         private readonly FileSystemWatcher _fileWatcher;
         private readonly IServiceProvider _applicationServiceProvider;
+        // Plugin contexts are created only on the game thread.
+        private readonly int _gameThreadId = Environment.CurrentManagedThreadId;
 
         public string FilePath => _path;
         private IServiceScope _serviceScope;
@@ -243,10 +245,12 @@ namespace CounterStrikeSharp.API.Core.Plugin
                     basePlugin.SelfControl = this;
                 }
 
-                this.TerminationReason = string.Empty;
+                this.TerminationReason = null!;
                 try
                 {
                     Plugin.Load(hotReload);
+                    // An async method or a catch block in the plugin can hold back the exception.
+                    if (TerminationReason is not null) throw new PluginTerminationException(TerminationReason);
                 }
                 catch (Exception ex)
                 {
@@ -332,9 +336,9 @@ namespace CounterStrikeSharp.API.Core.Plugin
         {
             if (State != PluginState.Unloaded)
             {
-                if (Thread.CurrentThread.IsThreadPoolThread)
+                if (Environment.CurrentManagedThreadId != _gameThreadId)
                 {
-                    Server.NextFrame(() => TerminateWithReason(reason));
+                    Server.NextWorldUpdate(() => TerminateWithReason(reason));
                 }
                 else
                 {

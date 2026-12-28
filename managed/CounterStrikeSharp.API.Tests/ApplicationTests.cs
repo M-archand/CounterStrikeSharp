@@ -1,9 +1,13 @@
 using System.Reflection;
 using CounterStrikeSharp.API.Core;
+using CounterStrikeSharp.API.Core.Plugin;
 using CounterStrikeSharp.API.Modules.Admin;
+using Microsoft.Extensions.Logging;
+using Moq;
 
 namespace CounterStrikeSharp.API.Tests;
 
+[Collection("Logging collection")]
 public class ApplicationTests
 {
     private static readonly string Root = Path.Combine(Path.GetTempPath(), "css");
@@ -49,5 +53,25 @@ public class ApplicationTests
     public void ResolvePluginPath_OutsidePlugins_ReturnsNull(string argument)
     {
         Assert.Null(Application.ResolvePluginPath(Root, Plugins, argument));
+    }
+
+    [Fact]
+    public void PluginTermination_OnAnotherThread_DoesNotEndTheProcess()
+    {
+        var logger = new Mock<ILogger>();
+        var factory = new Mock<ILoggerFactory>();
+        factory.Setup(x => x.CreateLogger(It.IsAny<string>())).Returns(logger.Object);
+        var application = new Application(factory.Object, null!, null!, null!, null!, null!, null!, null!, null!);
+
+        // .NET allows one handler per process, so the second call always fails.
+        application.HandlePluginTerminations();
+        application.HandlePluginTerminations();
+
+        // Without the handler, this exception ends the test process.
+        var thread = new Thread(() => throw new PluginTerminationException("done"));
+        thread.Start();
+        thread.Join();
+
+        Assert.Contains(logger.Invocations, x => x.Method.Name == nameof(ILogger.Log) && Equals(x.Arguments[0], LogLevel.Warning));
     }
 }
