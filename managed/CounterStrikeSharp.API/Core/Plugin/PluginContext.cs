@@ -82,7 +82,9 @@ namespace CounterStrikeSharp.API.Core.Plugin
                     typeof(ICommandManager)
                 }, config =>
                 {
-                    config.EnableHotReload = true;
+                    config.EnableHotReload = CoreConfig.PluginHotReloadEnabled;
+                    // Without this, replacing the DLL file changes the running plugin.
+                    config.LoadInMemory = true;
                     config.IsUnloadable = true;
                     config.PreferSharedTypes = true;
                 });
@@ -129,6 +131,9 @@ namespace CounterStrikeSharp.API.Core.Plugin
         public void Load(bool hotReload = false)
         {
             if (State == PluginState.Loaded) return;
+
+            // Without hot reload, only a new load context can read a replaced DLL.
+            if (State == PluginState.Unloaded && _fileWatcher == null) Loader.Reload();
 
             using (Loader.EnterContextualReflection())
             {

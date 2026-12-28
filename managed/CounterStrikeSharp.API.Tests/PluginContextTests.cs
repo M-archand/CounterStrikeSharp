@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Runtime.Loader;
 using CounterStrikeSharp.API.Core;
 using CounterStrikeSharp.API.Core.Commands;
 using CounterStrikeSharp.API.Core.Hosting;
@@ -50,6 +51,50 @@ public class PluginContextTests
         Assert.Null(context.TerminationReason);
         Server.OnTick();
         Assert.Equal("done", context.TerminationReason);
+    }
+
+    [Fact]
+    public async Task ReplacedDll_WithHotReloadDisabled_IsUsedOnlyAfterManualReload()
+    {
+        var coreConfig = typeof(CoreConfig).GetField("_coreConfig", BindingFlags.NonPublic | BindingFlags.Static)!.GetValue(null)!;
+        var hotReloadEnabled = coreConfig.GetType().GetProperty(nameof(CoreConfig.PluginHotReloadEnabled))!;
+        var previousValue = hotReloadEnabled.GetValue(coreConfig);
+        var directory = Directory.CreateTempSubdirectory("css-hot-reload-");
+        var host = new Mock<IScriptHostConfiguration>();
+        host.SetupGet(x => x.RootPath).Returns(TestUtils.GetTestPath(""));
+
+        try
+        {
+            hotReloadEnabled.SetValue(coreConfig, false);
+            var path = Path.Combine(directory.FullName, "ReplacedPlugin.dll");
+            var dll = File.ReadAllBytes(typeof(InvalidConfigPlugin).Assembly.Location);
+            File.WriteAllBytes(path, dll);
+
+            var context = new PluginContext(Mock.Of<IServiceProvider>(), Mock.Of<ICommandManager>(), host.Object, path, 1);
+            Assert.Throws<TargetInvocationException>(() => context.Load());
+            var assembly = context.Plugin.GetType().Assembly;
+            var contextUnloaded = false;
+            AssemblyLoadContext.GetLoadContext(assembly)!.Unloading += _ => contextUnloaded = true;
+
+            // A different module version ID makes the copy a new build of the same plugin.
+            var newVersion = Guid.NewGuid();
+            var versionOffset = dll.AsSpan().IndexOf(typeof(InvalidConfigPlugin).Module.ModuleVersionId.ToByteArray());
+            newVersion.ToByteArray().CopyTo(dll, versionOffset);
+            File.WriteAllBytes(path, dll);
+            await Task.Delay(1000);
+
+            Assert.False(contextUnloaded);
+            // A path here means that the file is mapped, and replacing it changes the running plugin.
+            Assert.Empty(assembly.Location);
+
+            Assert.Throws<TargetInvocationException>(() => context.Load());
+            Assert.Equal(newVersion, context.Plugin.GetType().Module.ModuleVersionId);
+        }
+        finally
+        {
+            hotReloadEnabled.SetValue(coreConfig, previousValue);
+            directory.Delete(true);
+        }
     }
 }
 
