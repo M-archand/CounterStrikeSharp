@@ -22,7 +22,7 @@ using Microsoft.Extensions.Logging;
 namespace CounterStrikeSharp.API.Core.Logging
 {
     /// <summary>
-    /// Logs each distinct callback error in full once, then only counts its repeats.
+    /// Logs each distinct error in full once, then only counts its repeats.
     /// Holds text only, because a reference to an exception or method would keep an unloaded plugin in memory.
     /// </summary>
     internal sealed class CallbackErrorLog
@@ -46,15 +46,16 @@ namespace CounterStrikeSharp.API.Core.Logging
             _logger = logger;
         }
 
-        public void Log(Exception exception)
+        public void Log(Exception exception, string title = "Error invoking callback")
         {
             var (key, description) = Describe(exception);
+            key = $"{title}\n{key}";
 
             lock (_errors)
             {
                 if (_errors.Count >= MaxErrors && !_errors.ContainsKey(key))
                 {
-                    (key, description) = (string.Empty, "Other errors");
+                    (key, description) = (title, "Other errors");
                 }
 
                 if (_errors.TryGetValue(key, out var known))
@@ -63,10 +64,10 @@ namespace CounterStrikeSharp.API.Core.Logging
                     return;
                 }
 
-                _errors[key] = new Entry { Description = description };
+                _errors[key] = new Entry { Description = $"{title}: {description}" };
             }
 
-            _logger.LogError(exception, "Error invoking callback");
+            _logger.LogError(exception, title);
         }
 
         /// <summary>Logs one line per repeated error, and forgets the errors that did not repeat since the last report.</summary>
@@ -85,7 +86,7 @@ namespace CounterStrikeSharp.API.Core.Logging
                         continue;
                     }
 
-                    _logger.LogError("Error invoking callback: {Error} repeated {Count} times since the last report",
+                    _logger.LogError("{Error} repeated {Count} times since the last report",
                         error.Description, error.Repeats);
                     error.Repeats = 0;
                 }
@@ -108,8 +109,8 @@ namespace CounterStrikeSharp.API.Core.Logging
                 var method = frame.GetMethod();
                 var type = method?.DeclaringType;
 
-                // The runtime changes its own invoke frames after the first calls.
-                if (method == null || type == null || type.Namespace == "System.Reflection") continue;
+                // The runtime changes its own frames after the first calls.
+                if (method == null || type == null || type.Assembly == typeof(object).Assembly) continue;
 
                 key.Append('\n').Append(type.FullName).Append('.').Append(method.Name).Append('+').Append(frame.GetILOffset());
 

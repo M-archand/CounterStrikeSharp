@@ -78,7 +78,7 @@ namespace CounterStrikeSharp.API.Core
 
         public void Start()
         {
-            HandlePluginTerminations();
+            HandleUncaughtExceptions();
 
             TaskScheduler.UnobservedTaskException += (sender, e) =>
             {
@@ -126,16 +126,25 @@ namespace CounterStrikeSharp.API.Core
             Server.Initialize();
         }
 
-        // Without this handler, TerminateSelf ends the process on another thread or in an async void method.
-        internal void HandlePluginTerminations()
+        // Without this handler, an exception that nothing catches, for example from an async void method, ends the process.
+        internal void HandleUncaughtExceptions()
         {
             try
             {
-                ExceptionHandling.SetUnhandledExceptionHandler(e => e is PluginTerminationException);
+                ExceptionHandling.SetUnhandledExceptionHandler(e =>
+                {
+                    // TerminateSelf throws this on purpose.
+                    if ((e.InnerException ?? e) is not PluginTerminationException)
+                    {
+                        Instance.CallbackErrors.Log(e, "Uncaught exception, for example from an async void method");
+                    }
+
+                    return true;
+                });
             }
             catch (InvalidOperationException e)
             {
-                Logger.LogWarning(e, "Another unhandled exception handler is already set. TerminateSelf can stop the server when a plugin calls it outside the game thread");
+                Logger.LogWarning(e, "Another unhandled exception handler is already set. An exception that a plugin does not catch, for example in an async void method, can stop the server");
             }
         }
 

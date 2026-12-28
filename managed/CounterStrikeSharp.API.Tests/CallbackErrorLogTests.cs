@@ -58,6 +58,16 @@ public class CallbackErrorLogTests
     }
 
     [Fact]
+    public void SameErrorWithAnotherTitle_IsLoggedSeparately()
+    {
+        var error = Record.Exception(HandlerA);
+        _errors.Log(error);
+        _errors.Log(error, "Uncaught exception");
+
+        Assert.Equal(["Error invoking callback", "Uncaught exception"], TakeLogged().Select(x => x.Message));
+    }
+
+    [Fact]
     public void ManyDifferentErrors_AreLimited()
     {
         for (var path = 0; path < CallbackErrorLog.MaxErrors * 2; path++)
