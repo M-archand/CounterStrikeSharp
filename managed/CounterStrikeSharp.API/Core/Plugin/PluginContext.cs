@@ -60,6 +60,7 @@ namespace CounterStrikeSharp.API.Core.Plugin
 
         public string FilePath => _path;
         private IServiceScope _serviceScope;
+        private Serilog.Core.Logger _pluginLog;
 
         public string TerminationReason { get; private set; }
 
@@ -156,7 +157,7 @@ namespace CounterStrikeSharp.API.Core.Plugin
                 serviceCollection.AddLogging(builder =>
                 {
                     builder.ClearProviders();
-                    builder.AddSerilog(new LoggerConfiguration()
+                    builder.AddSerilog(_pluginLog = new LoggerConfiguration()
                         .Enrich.FromLogContext()
                         .Enrich.With(new PluginNameEnricher(this))
                         .WriteTo.Console(
@@ -291,16 +292,18 @@ namespace CounterStrikeSharp.API.Core.Plugin
             }
             finally
             {
-                try
+                // The log comes last, because the others can still write to it.
+                foreach (var disposable in new IDisposable[] { Plugin, _serviceScope, ServiceProvider, _pluginLog })
                 {
-                    Plugin.Dispose();
+                    try
+                    {
+                        disposable.Dispose();
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogError(ex, "Failed to dispose plugin {Name}", cachedName);
+                    }
                 }
-                catch (Exception ex)
-                {
-                    _logger.LogError(ex, "Failed to dispose plugin {Name}", cachedName);
-                }
-
-                _serviceScope.Dispose();
             }
 
             _logger.LogInformation("Finished unloading plugin {Name}", cachedName);
