@@ -72,9 +72,13 @@ void ScriptCallback::Execute(bool bResetContext)
 
     // VPROF_BUDGET(m_profile_name.c_str(), "CS# Script Callbacks");
 
-    for (size_t nI = 0; nI < m_functions.size(); ++nI)
+    const auto functions = GetFunctions();
+    for (size_t nI = 0; nI < functions.size(); ++nI)
     {
-        if (auto fnMethodToCall = m_functions[nI])
+        // An earlier listener can remove this one, and then its pointer may already be freed.
+        if (!HasListener(functions[nI])) continue;
+
+        if (auto fnMethodToCall = functions[nI])
         {
             try
             {

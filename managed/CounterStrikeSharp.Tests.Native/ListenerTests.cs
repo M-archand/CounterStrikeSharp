@@ -88,6 +88,45 @@ public class ListenerTests
     }
 
     [Fact]
+    public async Task ListenersRemovedDuringDispatch_DoNotAffectTheOthers()
+    {
+        var plugin = NativeTestsPlugin.NativeTestsPlugin.Instance;
+        var calls = new List<string>();
+
+        Listeners.OnEntityCreated removed = _ => calls.Add("removed");
+        Listeners.OnEntityCreated last = _ => calls.Add("last");
+        Listeners.OnEntityCreated remover = null!;
+        remover = _ =>
+        {
+            calls.Add("remover");
+            plugin.RemoveListener(remover);
+            plugin.RemoveListener(removed);
+        };
+
+        CBaseModelEntity? first = null, second = null;
+        plugin.RegisterListener(remover);
+        plugin.RegisterListener(removed);
+        plugin.RegisterListener(last);
+        try
+        {
+            first = Utilities.CreateEntityByName<CBaseModelEntity>("prop_dynamic");
+            Assert.Equal(new[] { "remover", "last" }, calls);
+
+            second = Utilities.CreateEntityByName<CBaseModelEntity>("prop_dynamic");
+            Assert.Equal(new[] { "remover", "last", "last" }, calls);
+        }
+        finally
+        {
+            plugin.RemoveListener(remover);
+            plugin.RemoveListener(removed);
+            plugin.RemoveListener(last);
+            first?.Remove();
+            second?.Remove();
+            await WaitOneFrame();
+        }
+    }
+
+    [Fact]
     public void CustomHudClickedIgnoresOtherEntities()
     {
         var gameClients = ValveInterface.ServerGameClients.Pointer;
