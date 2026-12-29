@@ -308,13 +308,20 @@ namespace CounterStrikeSharp.API.Core
                         args[i] = Activator.CreateInstance(parameterTypes[i], new[] { args[i] });
                 }
 
-                var result = handler.DynamicInvoke(args);
-                if (result is HookResult hookResult)
+                try
                 {
-                    return hookResult;
-                }
+                    var result = handler.DynamicInvoke(args);
+                    if (result is HookResult hookResult)
+                    {
+                        return hookResult;
+                    }
 
-                return HookResult.Continue;
+                    return HookResult.Continue;
+                }
+                finally
+                {
+                    FunctionReference.ExpireArguments(args);
+                }
             });
 
             var subscriber =

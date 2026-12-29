@@ -125,11 +125,7 @@ namespace CounterStrikeSharp.API.Core
                 }
                 finally
                 {
-                    // Native code owns these objects only during the call.
-                    foreach (var parameter in parameterList)
-                    {
-                        if (parameter is GameEvent or GameEventInfo or UserMessage or DynamicHook) ((NativeObject)parameter).Expire();
-                    }
+                    ExpireArguments(parameterList);
 
                     if (Lifetime == FunctionLifetime.SingleUse)
                     {
@@ -149,6 +145,19 @@ namespace CounterStrikeSharp.API.Core
                     }
                 }
             };
+        }
+
+        /// <summary>Expires the arguments that native code owns only during the call.</summary>
+        internal static void ExpireArguments(object[] arguments)
+        {
+            foreach (var argument in arguments)
+            {
+                if (argument is GameEvent or GameEventInfo or UserMessage or DynamicHook
+                    or CTakeDamageInfo or CTakeDamageResult or CCheckTransmitInfoList or CVariant)
+                {
+                    ((NativeObject)argument).Expire();
+                }
+            }
         }
 
         public static FunctionReference Create(Delegate method, FunctionLifetime lifetime = FunctionLifetime.Permanent)

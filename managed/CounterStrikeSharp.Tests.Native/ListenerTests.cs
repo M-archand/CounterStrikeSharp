@@ -142,6 +142,46 @@ public class ListenerTests
         }
     }
 
+    [Fact]
+    public async Task DamageArgumentsExpireAfterTheListener()
+    {
+        var plugin = NativeTestsPlugin.NativeTestsPlugin.Instance;
+        var (player, pawn) = await CreateTestPlayerAsync();
+        CBaseEntity? victim = null;
+        CTakeDamageInfo? preInfo = null, postInfo = null;
+        CTakeDamageResult? result = null;
+        var damage = 0f;
+
+        Listeners.OnPlayerTakeDamagePre pre = (hurt, info) =>
+        {
+            if (hurt == pawn) (victim, preInfo, damage) = (hurt, info, info.Damage);
+            return HookResult.Continue;
+        };
+        Listeners.OnPlayerTakeDamagePost post = (hurt, info, damageResult) =>
+        {
+            if (hurt == pawn) (postInfo, result) = (info, damageResult);
+        };
+
+        plugin.RegisterListener(pre);
+        plugin.RegisterListener(post);
+        try
+        {
+            player.CommitSuicide(false, true);
+            await WaitUntilAsync(() => result != null, "the damage listeners to fire");
+        }
+        finally
+        {
+            plugin.RemoveListener(pre);
+            plugin.RemoveListener(post);
+        }
+
+        Assert.True(damage > 0);
+        Assert.Throws<ObjectDisposedException>(() => preInfo!.Damage);
+        Assert.Throws<ObjectDisposedException>(() => postInfo!.Damage);
+        Assert.Throws<ObjectDisposedException>(() => result!.HealthLost);
+        Assert.Equal(pawn.Handle, victim!.Handle);
+    }
+
     [Fact(Skip = "Damage func broken")]
     public async Task TakeDamageListenersAreFired()
     {

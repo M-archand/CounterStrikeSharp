@@ -75,6 +75,38 @@ public class CallbackObjectTests
     }
 
     [Fact]
+    public void DamageAndOutputValue_LateUse_Throws()
+    {
+        NativeObject[] received = [];
+        IntPtr[] during = [];
+        Action<CTakeDamageInfo, CTakeDamageResult, CVariant, CEntityIOOutput> handler = (info, result, value, output) =>
+        {
+            received = [info, result, value, output];
+            during = received.Select(x => x.Handle).ToArray();
+        };
+
+        InvokeNative(handler, Pointer, Pointer, Pointer, Pointer);
+
+        Assert.Equal(Enumerable.Repeat(Pointer, 4), during);
+        Assert.All(received[..3], x => Assert.Throws<ObjectDisposedException>(() => x.Handle));
+        // The output is a member of its entity, so it lives longer than the callback.
+        Assert.Equal(Pointer, received[3].Handle);
+    }
+
+    [Fact]
+    public void CheckTransmitList_LateUse_Throws()
+    {
+        // The constructor needs the game data.
+        var list = (CCheckTransmitInfoList)RuntimeHelpers.GetUninitializedObject(typeof(CCheckTransmitInfoList));
+        list.Handle = Pointer;
+
+        FunctionReference.ExpireArguments([list]);
+
+        Assert.Throws<ObjectDisposedException>(() => list.Count);
+        Assert.Throws<ObjectDisposedException>(() => list.ToArray());
+    }
+
+    [Fact]
     public void ObjectOfThePlugin_StaysUsable()
     {
         var own = new GameEvent(Pointer);
