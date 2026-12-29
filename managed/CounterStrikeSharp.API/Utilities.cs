@@ -59,7 +59,8 @@ namespace CounterStrikeSharp.API
 
         public static T? CreateEntityByName<T>(string name) where T : CBaseEntity
         {
-            return FastNew.CreateInstance<T, IntPtr>(VirtualFunctions.UTIL_CreateEntityByName(name, -1))!;
+            var pointer = VirtualFunctions.UTIL_CreateEntityByName(name, -1);
+            return pointer == IntPtr.Zero ? null : FastNew.CreateInstance<T, IntPtr>(pointer);
         }
 
         public static CCSPlayerController? GetPlayerFromIndex(int index)

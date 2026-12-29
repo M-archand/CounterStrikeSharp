@@ -195,6 +195,36 @@ public class CommandTests
         AssertExpired(received!, CommandCallingContext.Console);
     }
 
+    [Fact]
+    public async Task GlobalListenerStop_RemovesTheContextOfAChatTrigger()
+    {
+        await WaitOneFrame();
+
+        var args = IntPtr.Zero;
+        CommandCallingContext? context = null;
+        CommandInfo.CommandListenerCallback handler = (_, info) =>
+        {
+            if (info.GetArg(0) != "test_global_stop") return HookResult.Continue;
+            (args, context) = (info.Handle, info.CallingContext);
+            return HookResult.Stop;
+        };
+
+        NativeTestsPlugin.Instance.AddCommandListener(null, handler);
+        try
+        {
+            NativeAPI.IssueServerCommand("say !test_global_stop");
+            await WaitUntilAsync(() => context != null, "the global listener");
+        }
+        finally
+        {
+            NativeTestsPlugin.Instance.RemoveCommandListener(null!, handler, HookMode.Pre);
+        }
+
+        Assert.Equal(CommandCallingContext.Chat, context);
+        // Console is the answer for a command that is not running any more.
+        Assert.Equal(CommandCallingContext.Console, NativeAPI.CommandGetCallingContext(args));
+    }
+
     private static void AssertExpired(CommandInfo info, CommandCallingContext context)
     {
         Assert.Throws<ObjectDisposedException>(() => info.ArgCount);

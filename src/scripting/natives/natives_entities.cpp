@@ -263,7 +263,7 @@ void EntityKeyValuesSetValue(ScriptContext& script_context)
         }
 
         default:
-            script_context.ThrowNativeError("Invalid KeyValues Type! ({})", type);
+            script_context.ThrowNativeError("Invalid KeyValues Type! (%d)", type);
             break;
     }
 }
@@ -386,7 +386,7 @@ void EntityKeyValuesGetValue(ScriptContext& script_context)
 
         default:
         {
-            script_context.ThrowNativeError("Invalid KeyValues Type! ({})", type);
+            script_context.ThrowNativeError("Invalid KeyValues Type! (%d)", type);
         }
         break;
     }

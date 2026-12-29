@@ -25,6 +25,12 @@ public class EntityTests
         });
     }
 
+    [Fact]
+    public void CreateEntityByName_UnknownName_ReturnsNull()
+    {
+        Assert.Null(Utilities.CreateEntityByName<CBaseEntity>("css_does_not_exist"));
+    }
+
     // AuthorizedSteamID only recognizes "not authorized" as a 64-bit -1.
     [Fact]
     public void GetPlayerAuthorizedSteamid_UnknownSlot_ReturnsAll64Bits()

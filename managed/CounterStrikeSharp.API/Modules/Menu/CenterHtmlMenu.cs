@@ -75,6 +75,9 @@ public class CenterHtmlMenuInstance : BaseMenuInstance
     private string _nextLabel = string.Empty;
     private string _closeLabel = string.Empty;
     public override int NumPerPage => 5; // one less than the actual number of items per page to avoid truncated options
+    // Without an exit button, the first page has room for one more option.
+    protected override bool HasNextButton =>
+        base.HasNextButton && (HasPrevButton || HasExitButton || Menu.MenuOptions.Count > NumPerPage + 1);
     protected override int MenuItemsPerPage => (Menu.ExitButton ? 0 : 1) + ((HasPrevButton && HasNextButton) ? NumPerPage - 1 : NumPerPage);
 
     public CenterHtmlMenuInstance(BasePlugin plugin, CCSPlayerController player, IMenu menu) : base(player, menu)

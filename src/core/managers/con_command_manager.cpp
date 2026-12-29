@@ -100,6 +100,11 @@ CON_COMMAND_F(css_dump_schema, "dump schema symbols", FCVAR_NONE)
     if (context.GetPlayerSlot() != -1) return;
 
     CSchemaSystemTypeScope* pType = globals::schemaSystem->FindTypeScopeForModule(MODULE_PREFIX "server" MODULE_EXT);
+    if (!pType)
+    {
+        CSSHARP_CORE_ERROR("Cannot dump the schema, the server module has no type scope.");
+        return;
+    }
 
     auto index = pType->m_DeclaredClasses.m_Map.FirstInorder();
     std::vector<CSchemaClassInfo*> classes;
@@ -421,6 +426,7 @@ HookResult ConCommandManager::ExecuteCommandCallbacks(
             {
                 if (mode == HookMode::Pre)
                 {
+                    m_cmd_contexts.erase(&args);
                     return HookResult::Stop;
                 }
 

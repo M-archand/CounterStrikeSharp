@@ -52,7 +52,7 @@ namespace CounterStrikeSharp.API.Modules.Events
             object result = type switch
             {
                 _ when type == typeof(float) => GetFloat(name),
-                _ when type == typeof(short) => GetInt(name),
+                _ when type == typeof(short) => (short)GetInt(name),
                 _ when type == typeof(int) => GetInt(name),
                 _ when type == typeof(string) => GetString(name),
                 _ when type == typeof(bool) => GetBool(name),

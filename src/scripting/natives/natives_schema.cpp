@@ -74,6 +74,7 @@ int GetSchemaClassSize(ScriptContext& script_context)
     auto className = script_context.GetArgument<const char*>(0);
 
     CSchemaSystemTypeScope* pType = globals::schemaSystem->FindTypeScopeForModule(MODULE_PREFIX "server" MODULE_EXT);
+    if (!pType) return -1;
 
     SchemaClassInfoData_t* pClassInfo = pType->FindDeclaredClass(className).Get();
     if (!pClassInfo) return -1;
@@ -121,7 +122,7 @@ void SetSchemaValueByName(ScriptContext& script_context)
     if (globals::coreConfig->FollowCS2ServerGuidelines &&
         std::find(schema::CS2BadList.begin(), schema::CS2BadList.end(), memberName) != schema::CS2BadList.end())
     {
-        CSSHARP_CORE_ERROR("Cannot set '{}::{}' with \"FollowCS2ServerGuidelines\" option enabled.", className, memberName);
+        script_context.ThrowNativeError("Cannot set '%s::%s' with \"FollowCS2ServerGuidelines\" option enabled.", className, memberName);
         return;
     }
 

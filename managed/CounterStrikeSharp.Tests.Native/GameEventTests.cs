@@ -269,6 +269,9 @@ public class GameEventTests
             var health = gameEvent.Get<int>("health");
 
             Assert.Equal(75, health);
+
+            gameEvent.Set<short>("health", -5);
+            Assert.Equal((short)-5, gameEvent.Get<short>("health"));
         }
         finally
         {

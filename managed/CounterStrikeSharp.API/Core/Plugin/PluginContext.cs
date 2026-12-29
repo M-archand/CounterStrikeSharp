@@ -289,9 +289,9 @@ namespace CounterStrikeSharp.API.Core.Plugin
             {
                 Plugin.Unload(hotReload);
             }
-            catch
+            catch (Exception ex)
             {
-                _logger.LogError("Failed to unload {Name} during error recovery, forcing cleanup", Plugin.ModuleName);
+                _logger.LogError(ex, "Failed to unload {Name} during error recovery, forcing cleanup", Plugin.ModuleName);
                 return;
             }
             finally

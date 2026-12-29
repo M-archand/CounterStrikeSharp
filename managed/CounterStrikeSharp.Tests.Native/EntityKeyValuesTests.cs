@@ -39,6 +39,18 @@ public class EntityKeyValuesTests
     }
 
     [Fact]
+    public void UnknownType_ErrorNamesTheType()
+    {
+        using var kv = new CEntityKeyValues();
+
+        var set = Assert.Throws<NativeException>(() => NativeAPI.EntityKeyValuesSetValue(kv.Handle, "key", 255, [1]));
+        var get = Assert.Throws<NativeException>(() => NativeAPI.EntityKeyValuesGetValue<int>(kv.Handle, "key", 255));
+
+        Assert.Contains("(255)", set.Message);
+        Assert.Contains("(255)", get.Message);
+    }
+
+    [Fact]
     public async Task CanSpawnEntityWithKeyValues()
     {
         var light = Utilities.CreateEntityByName<CBarnLight>("light_barn")!;

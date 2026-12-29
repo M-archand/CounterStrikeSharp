@@ -143,6 +143,31 @@ public class SchemaTests
     }
 
     [Fact]
+    public void SetSchemaValueByName_FieldBlockedByGuidelines_Throws()
+    {
+        var entity = Utilities.CreateEntityByName<CBaseModelEntity>("prop_dynamic");
+        Assert.NotNull(entity);
+
+        try
+        {
+            // The class does not exist, so nothing is written when the guidelines are off.
+            var error = Assert.Throws<NativeException>(() => NativeAPI.SetSchemaValueByName(entity.Handle,
+                (int)DataType.DATA_TYPE_INT, "CDoesNotExist", "m_nFallbackSeed", 1));
+            Assert.Contains(CoreConfig.FollowCS2ServerGuidelines ? "FollowCS2ServerGuidelines" : "Unknown schema field", error.Message);
+        }
+        finally
+        {
+            entity.Remove();
+        }
+    }
+
+    [Fact]
+    public void GetSchemaClassSize_UnknownClass_ReturnsMinusOne()
+    {
+        Assert.Equal(-1, Schema.GetClassSize("CDoesNotExist"));
+    }
+
+    [Fact]
     public void GetSchemaClassSize_ReturnsCorrectSize()
     {
         var size = Schema.GetClassSize("CEntityIdentity");

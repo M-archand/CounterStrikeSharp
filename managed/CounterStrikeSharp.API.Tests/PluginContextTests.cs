@@ -42,6 +42,19 @@ public class PluginContextTests
         commandManager.Verify(x => x.RegisterCommand(It.IsAny<CommandDefinition>()), Times.Exactly(2));
     }
 
+    [Fact]
+    public void Unload_LogsTheExceptionOfThePlugin()
+    {
+        using var plugin = new RunningPlugin(hotReload: false);
+        var logger = new Mock<ILogger>();
+        typeof(PluginContext).GetField("_logger", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(plugin.Context, logger.Object);
+
+        plugin.Context.Unload();
+
+        var error = logger.Invocations.First(x => x.Method.Name == nameof(ILogger.Log) && Equals(x.Arguments[0], LogLevel.Error));
+        Assert.Equal("bad unload", Assert.IsType<InvalidOperationException>(error.Arguments[3]).Message);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

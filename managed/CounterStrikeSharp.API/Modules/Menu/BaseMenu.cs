@@ -89,7 +89,7 @@ public abstract class BaseMenuInstance : IMenuInstance
     }
 
     protected bool HasPrevButton => Page > 0;
-    protected bool HasNextButton => Menu.MenuOptions.Count > NumPerPage && CurrentOffset + NumPerPage < Menu.MenuOptions.Count;
+    protected virtual bool HasNextButton => Menu.MenuOptions.Count > NumPerPage && CurrentOffset + NumPerPage < Menu.MenuOptions.Count;
     protected bool HasExitButton => Menu.ExitButton;
     protected virtual int MenuItemsPerPage => NumPerPage;
 
@@ -128,6 +128,10 @@ public abstract class BaseMenuInstance : IMenuInstance
         var menuItemIndex = CurrentOffset + desiredValue - 1;
 
         if (Menu?.MenuOptions == null)
+            return;
+
+        // The page shows no option for this key.
+        if (key < 1 || key > MenuItemsPerPage)
             return;
 
         if (menuItemIndex >= 0 && menuItemIndex < Menu.MenuOptions.Count)
