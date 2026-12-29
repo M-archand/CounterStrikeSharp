@@ -38,7 +38,10 @@
 #include <dlfcn.h>
 #endif
 
+#include <array>
 #include <cassert>
+#include <cstdio>
+#include <filesystem>
 #include <iostream>
 
 #include "core/log.h"
@@ -106,6 +109,36 @@ void pin_current_module()
     if (!pinned) CSSHARP_CORE_WARN("Failed to pin the CounterStrikeSharp module in memory.");
 }
 
+// Returns the hostfxr library of the newest bundled runtime, or an empty path if there is none.
+std::filesystem::path find_hostfxr(const std::filesystem::path& fxr_dir)
+{
+#if _WIN32
+    constexpr auto library_name = "hostfxr.dll";
+#else
+    constexpr auto library_name = "libhostfxr.so";
+#endif
+
+    std::filesystem::path newest;
+    std::array<int, 3> newest_version{};
+    std::error_code ec;
+
+    for (const auto& entry : std::filesystem::directory_iterator(fxr_dir, ec))
+    {
+        std::array<int, 3> version{};
+        const auto name = entry.path().filename().string();
+        if (std::sscanf(name.c_str(), "%d.%d.%d", &version[0], &version[1], &version[2]) != 3) continue;
+
+        const auto library = entry.path() / library_name;
+        if (version > newest_version && std::filesystem::exists(library, ec))
+        {
+            newest = library;
+            newest_version = version;
+        }
+    }
+
+    return newest;
+}
+
 // <SnippetLoadHostFxr>
 // Using the nethost library, discover the location of hostfxr and get exports
 bool load_hostfxr()
@@ -113,15 +146,21 @@ bool load_hostfxr()
     std::string base_dir = counterstrikesharp::utils::GetRootDirectory();
     namespace css = counterstrikesharp;
 #if _WIN32
-    std::wstring buffer = std::wstring(css::widen(base_dir) + L"\\dotnet\\host\\fxr\\10.0.3\\hostfxr.dll");
-    CSSHARP_CORE_INFO("Loading hostfxr from {0}", css::narrow(buffer).c_str());
+    const auto fxr_dir = std::filesystem::path(css::widen(base_dir)) / "dotnet" / "host" / "fxr";
 #else
-    std::string buffer = std::string(base_dir + "/dotnet/host/fxr/10.0.3/libhostfxr.so");
-    CSSHARP_CORE_INFO("Loading hostfxr from {0}", buffer.c_str());
+    const auto fxr_dir = std::filesystem::path(base_dir) / "dotnet" / "host" / "fxr";
 #endif
 
+    const auto library = find_hostfxr(fxr_dir);
+    if (library.empty())
+    {
+        CSSHARP_CORE_CRITICAL("No .NET runtime found in {0}/dotnet. Install the \"with-runtime\" build.", base_dir);
+        return false;
+    }
+    CSSHARP_CORE_INFO("Loading hostfxr from {0}", library.string());
+
     // Load hostfxr and get desired exports
-    void* lib = load_library(buffer.c_str());
+    void* lib = load_library(library.c_str());
     init_fptr = (hostfxr_initialize_for_runtime_config_fn)get_export(lib, "hostfxr_initialize_for_runtime_config");
     if (init_fptr == nullptr)
     {

@@ -1,6 +1,6 @@
 version: 2
 updates:
-  # Update the submodule in libraries/s2sdk-cs2 every day
+  # Update the sdk/metamod/protobufs submodules every day
   - package-ecosystem: "gitsubmodule"
     directory: "/"
     allow:
@@ -10,6 +10,22 @@ updates:
     schedule:
       interval: "daily"
     # Exempt submodules from cooldown
+    cooldown:
+      default-days: 1
+      exclude:
+        - "*"
+    commit-message:
+      prefix: "chore(deps)"
+
+  # Watch for new 10.x.x versions of the .NET runtime that the release job bundles
+  - package-ecosystem: "docker"
+    directory: "/.github/dotnet-runtime"
+    ignore:
+      - dependency-name: "dotnet/aspnet"
+        update-types: ["version-update:semver-major"]
+    schedule:
+      interval: "daily"
+    # Most runtime releases are security fixes, so no cooldown
     cooldown:
       default-days: 1
       exclude:

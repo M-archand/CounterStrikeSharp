@@ -211,12 +211,14 @@ jobs:
 
       - name: Add dotnet runtime
         run: |
+          version=$(sed -n 's/^FROM .*:\([0-9.]*\)$/\1/p' .github/dotnet-runtime/Dockerfile)
+
           mkdir -p build/linux/addons/counterstrikesharp/dotnet
-          curl -s -L https://builds.dotnet.microsoft.com/dotnet/aspnetcore/Runtime/10.0.3/aspnetcore-runtime-10.0.3-linux-x64.tar.gz \
+          curl -s -L "https://builds.dotnet.microsoft.com/dotnet/aspnetcore/Runtime/$version/aspnetcore-runtime-$version-linux-x64.tar.gz" \
           | tar xvz -C build/linux/addons/counterstrikesharp/dotnet
 
           mkdir -p build/windows/addons/counterstrikesharp/dotnet
-          curl -s -L https://builds.dotnet.microsoft.com/dotnet/aspnetcore/Runtime/10.0.3/aspnetcore-runtime-10.0.3-win-x64.zip -o dotnet.zip
+          curl -s -L "https://builds.dotnet.microsoft.com/dotnet/aspnetcore/Runtime/$version/aspnetcore-runtime-$version-win-x64.zip" -o dotnet.zip
           unzip -qq dotnet.zip -d build/windows/addons/counterstrikesharp/dotnet
 
       - name: Zip Builds
