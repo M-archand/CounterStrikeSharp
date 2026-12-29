@@ -186,7 +186,7 @@ class PlayerManager : public GlobalClass
     int* m_user_id_lookup;
     int m_listen_client;
     bool m_is_listen_server;
-    float m_last_auth_check_time = 0;
+    double m_last_auth_check_time = 0;
 
     ScriptCallback* m_on_client_connect_callback;
     ScriptCallback* m_on_client_put_in_server_callback;

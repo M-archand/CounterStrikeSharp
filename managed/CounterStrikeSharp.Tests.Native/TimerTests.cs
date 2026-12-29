@@ -90,6 +90,36 @@ public class TimerTests
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Timer_DueJustAfterATick_DoesNotFireEarly(bool repeat)
+    {
+        await WaitOneFrame();
+
+        // A due time rounded to float loses this last bit and fires one tick early.
+        var interval = MathF.BitIncrement(4 * Server.TickInterval);
+        var elapsed = new List<double>();
+        var start = Server.TickedTime;
+        var timer = new Timer(interval, () => { elapsed.Add(Server.TickedTime - start); }, repeat ? TimerFlags.REPEAT : null);
+
+        try
+        {
+            await WaitForSeconds(0.3f);
+            await WaitOneFrame();
+
+            Assert.True(elapsed.Count >= (repeat ? 3 : 1), $"Timer fired {elapsed.Count} times");
+            for (int i = 0; i < elapsed.Count; i++)
+            {
+                Assert.True(elapsed[i] >= (i + 1) * (double)interval, $"Call {i + 1} came after {elapsed[i]:R} s");
+            }
+        }
+        finally
+        {
+            timer.Kill();
+        }
+    }
+
     [Fact]
     public async Task KillTimer_StopsExecution()
     {

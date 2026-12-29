@@ -49,13 +49,13 @@ class Timer
     friend class TimerSystem;
 
   public:
-    Timer(float interval, float exec_time, CallbackT callback, int flags);
+    Timer(float interval, double exec_time, CallbackT callback, int flags);
     ~Timer();
 
     float m_interval;
     ScriptCallback* m_callback;
     int m_flags;
-    float m_exec_time;
+    double m_exec_time;
     bool m_in_exec;
     bool m_kill_me;
 };

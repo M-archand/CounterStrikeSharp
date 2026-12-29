@@ -46,7 +46,7 @@ double universal_time = 0.0f;
 double timer_next_think = 0.0f;
 } // namespace timers
 
-timers::Timer::Timer(float interval, float exec_time, CallbackT callback, int flags)
+timers::Timer::Timer(float interval, double exec_time, CallbackT callback, int flags)
     : m_interval(interval), m_exec_time(exec_time), m_flags(flags), m_kill_me(false), m_in_exec(false)
 {
     m_callback = globals::callbackManager.CreateCallback("Timer");
@@ -191,7 +191,7 @@ void TimerSystem::RemoveMapChangeTimers()
 
 timers::Timer* TimerSystem::CreateTimer(float interval, CallbackT callback, int flags)
 {
-    float exec_time = timers::universal_time + interval;
+    double exec_time = timers::universal_time + interval;
 
     auto timer = new timers::Timer(interval, exec_time, callback, flags);
 
