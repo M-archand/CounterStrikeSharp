@@ -74,7 +74,7 @@ public class ServerTests
         var task = RunSingleUse(() => throw error);
 
         Assert.Same(error, await Assert.ThrowsAsync<InvalidOperationException>(() => task));
-        Assert.Same(error, Assert.IsType<TargetInvocationException>(Assert.Single(LoggedErrors)).InnerException);
+        Assert.Same(error, Assert.Single(LoggedErrors));
     }
 
     [Fact]

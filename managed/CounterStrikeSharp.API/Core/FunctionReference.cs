@@ -17,6 +17,7 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using CounterStrikeSharp.API.Modules.Events;
@@ -51,7 +52,14 @@ namespace CounterStrikeSharp.API.Core
         private static readonly object ReferenceCounterLock = new();
         private static int _referenceCounter;
 
+        // Weak keys, so that a delegate type of a plugin does not keep the plugin in memory.
+        private static readonly ConditionalWeakTable<Type, DelegateInvoker> Invokers = new();
+
+        // Stateless use only: reads arguments and writes results of any native context.
+        private static readonly ScriptContext Marshaller = new();
+
         private readonly Delegate _targetMethod;
+        private readonly DelegateInvoker _invoker;
         private readonly CallbackDelegate _nativeCallback;
 
         private readonly TaskCompletionSource _taskCompletionSource = new();
@@ -60,6 +68,7 @@ namespace CounterStrikeSharp.API.Core
         {
             Lifetime = lifetime;
             _targetMethod = method;
+            _invoker = GetInvoker(method.GetType());
             _nativeCallback = CreateWrappedCallback();
         }
 
@@ -85,12 +94,11 @@ namespace CounterStrikeSharp.API.Core
 
                 try
                 {
-                    var scriptContext = new ScriptContext(context);
-
                     // Allow for manual handling of the script context
-                    if (_targetMethod.Method.GetParameters().FirstOrDefault()?.ParameterType == typeof(ScriptContext))
+                    if (_invoker.TakesScriptContext)
                     {
-                        var returnValue = _targetMethod.DynamicInvoke(scriptContext);
+                        var scriptContext = new ScriptContext(context);
+                        var returnValue = _invoker.Invoke(_targetMethod, [scriptContext]);
                         if (returnValue != null)
                         {
                             scriptContext.SetResult(returnValue, context);
@@ -99,24 +107,28 @@ namespace CounterStrikeSharp.API.Core
                         return;
                     }
 
-                    parameterList = _targetMethod.Method.GetParameters().Select((_, i) =>
+                    var parameterTypes = _invoker.ParameterTypes;
+                    if (parameterTypes.Length > 0)
                     {
-                        var parameter = _targetMethod.Method.GetParameters()[i];
-                        return scriptContext.GetArgument(parameter.ParameterType, i);
-                    }).ToArray();
+                        parameterList = new object[parameterTypes.Length];
+                        for (var i = 0; i < parameterList.Length; i++)
+                        {
+                            parameterList[i] = Marshaller.GetArgument(context, parameterTypes[i], i);
+                        }
+                    }
 
-                    var returnObj = _targetMethod.DynamicInvoke(parameterList);
+                    var returnObj = _invoker.Invoke(_targetMethod, parameterList);
 
                     if (returnObj != null)
                     {
-                        scriptContext.SetResult(returnObj, context);
+                        Marshaller.SetResult(returnObj, context);
                     }
                 }
                 catch (Exception e)
                 {
-                    error = e is TargetInvocationException { InnerException: { } inner } ? inner : e;
+                    error = e;
 
-                    if ((e.InnerException ?? e) is Plugin.PluginTerminationException pluginEx)
+                    if (e is Plugin.PluginTerminationException)
                     {
                         return;
                     }
@@ -145,6 +157,29 @@ namespace CounterStrikeSharp.API.Core
                     }
                 }
             };
+        }
+
+        internal static DelegateInvoker GetInvoker(Type delegateType) => Invokers.GetValue(delegateType, static type => new DelegateInvoker(type));
+
+        /// <summary>Calls delegates of one type. Unlike DynamicInvoke, it does not wrap the exception of the callback.</summary>
+        internal sealed class DelegateInvoker
+        {
+            private readonly MethodInvoker _invoke;
+
+            public DelegateInvoker(Type delegateType)
+            {
+                // Not Delegate.Method: its parameters differ for expression trees and closed static methods.
+                var invoke = delegateType.GetMethod("Invoke")!;
+                _invoke = MethodInvoker.Create(invoke);
+                ParameterTypes = Array.ConvertAll(invoke.GetParameters(), parameter => parameter.ParameterType);
+                TakesScriptContext = ParameterTypes.FirstOrDefault() == typeof(ScriptContext);
+            }
+
+            public Type[] ParameterTypes { get; }
+
+            public bool TakesScriptContext { get; }
+
+            public object? Invoke(Delegate callback, object[] arguments) => _invoke.Invoke(callback, arguments.AsSpan()!);
         }
 
         /// <summary>Expires the arguments that native code owns only during the call.</summary>

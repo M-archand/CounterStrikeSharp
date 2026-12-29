@@ -290,27 +290,44 @@ namespace CounterStrikeSharp.API.Core
                     nameof(T));
             }
 
-            var parameterTypes = typeof(T).GetMethod("Invoke").GetParameters().Select(p => p.ParameterType).ToArray();
-            var castedParameterTypes = typeof(T).GetMethod("Invoke").GetParameters()
+            Application.Instance.Logger.LogDebug("Registering listener for {ListenerName} with {ParameterCount} parameters",
+                listenerName, typeof(T).GetMethod("Invoke")!.GetParameters().Length);
+
+            var wrappedHandler = WrapListener(handler);
+
+            var subscriber =
+                new CallbackSubscriber(handler, FunctionReference.CreateUnshared(wrappedHandler),
+                    () => { RemoveListener(listenerName, handler); });
+
+            NativeAPI.AddListener(listenerName, subscriber.GetInputArgument());
+            _callbacks.Add(Listeners, handler, listenerName, subscriber,
+                callback => NativeAPI.RemoveListener(listenerName, callback));
+        }
+
+        internal static Func<ScriptContext, HookResult> WrapListener<T>(T handler) where T : Delegate
+        {
+            var invoker = FunctionReference.GetInvoker(typeof(T));
+            var parameterTypes = invoker.ParameterTypes;
+            var castedParameterTypes = typeof(T).GetMethod("Invoke")!.GetParameters()
                 .Select(p => p.GetCustomAttribute<CastFromAttribute>()?.Type)
                 .ToArray();
+            var castConstructors = castedParameterTypes
+                .Select((type, i) => type == null ? null : ConstructorInvoker.Create(parameterTypes[i].GetConstructor([type])!))
+                .ToArray();
 
-            Application.Instance.Logger.LogDebug("Registering listener for {ListenerName} with {ParameterCount} parameters",
-                listenerName, parameterTypes.Length);
-
-            var wrappedHandler = new Func<ScriptContext, HookResult>(context =>
+            return context =>
             {
                 var args = new object[parameterTypes.Length];
                 for (int i = 0; i < parameterTypes.Length; i++)
                 {
                     args[i] = context.GetArgument(castedParameterTypes[i] ?? parameterTypes[i], i);
-                    if (castedParameterTypes[i] != null)
-                        args[i] = Activator.CreateInstance(parameterTypes[i], new[] { args[i] });
+                    if (castConstructors[i] is { } constructor)
+                        args[i] = constructor.Invoke(args[i]);
                 }
 
                 try
                 {
-                    var result = handler.DynamicInvoke(args);
+                    var result = invoker.Invoke(handler, args);
                     if (result is HookResult hookResult)
                     {
                         return hookResult;
@@ -322,15 +339,7 @@ namespace CounterStrikeSharp.API.Core
                 {
                     FunctionReference.ExpireArguments(args);
                 }
-            });
-
-            var subscriber =
-                new CallbackSubscriber(handler, FunctionReference.CreateUnshared(wrappedHandler),
-                    () => { RemoveListener(listenerName, handler); });
-
-            NativeAPI.AddListener(listenerName, subscriber.GetInputArgument());
-            _callbacks.Add(Listeners, handler, listenerName, subscriber,
-                callback => NativeAPI.RemoveListener(listenerName, callback));
+            };
         }
 
         /// <summary>
