@@ -186,6 +186,16 @@ public class VirtualFunctionTests
         Assert.Equal(IntPtr.Zero, engine.Handle);
     }
 
+    [Fact]
+    public void VTable_WithBinaryPath_FindsTable()
+    {
+        var vtable = new VTable("CCSGameRules");
+        var vtableWithBinaryPath = new VTable("CCSGameRules", Addresses.ServerPath);
+
+        Assert.NotEqual(IntPtr.Zero, vtable.Handle);
+        Assert.Equal(vtable.Handle, vtableWithBinaryPath.Handle);
+    }
+
     // Aborts the server when the native library is older than this test.
     [Fact]
     public void VirtualFunction_InvalidObjectOrOffset_ThrowsInsteadOfCrashing()
