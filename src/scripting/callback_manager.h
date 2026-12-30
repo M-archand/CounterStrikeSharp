@@ -40,7 +40,6 @@ class ScriptCallback
     void Execute(bool bResetContext = true);
     void Reset();
     ScriptContextRaw& ScriptContext() { return m_script_context_raw; }
-    fxNativeContext& ScriptContextStruct() { return m_root_context; }
 
   private:
     std::vector<CallbackT> m_functions;

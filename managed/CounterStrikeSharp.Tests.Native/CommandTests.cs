@@ -225,6 +225,56 @@ public class CommandTests
         Assert.Equal(CommandCallingContext.Console, NativeAPI.CommandGetCallingContext(args));
     }
 
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData(null, true)]
+    [InlineData("css_test_nested", false)]
+    [InlineData("css_test_nested", true)]
+    public void NestedDispatch_Command_KeepsTheArguments(string? listenedName, bool post)
+    {
+        const int outerSlot = 1;
+        const int innerSlot = 2;
+        var outerArgs = IntPtr.Zero;
+        var innerArgs = IntPtr.Zero;
+        var received = new List<(int Slot, IntPtr Args)>();
+
+        var nesting = FunctionReference.Create((int slot, IntPtr info) =>
+        {
+            if (slot == outerSlot)
+            {
+                outerArgs = info;
+                NativeAPI.IssueClientCommandFromServer(innerSlot, "css_test_nested");
+            }
+            else if (slot == innerSlot)
+            {
+                innerArgs = info;
+            }
+
+            return HookResult.Continue;
+        });
+        // Do not read from info here: if the test fails, it can point to a dead stack frame.
+        var recording = FunctionReference.Create((int slot, IntPtr info) =>
+        {
+            received.Add((slot, info));
+            return HookResult.Continue;
+        });
+
+        NativeAPI.AddCommand("css_test_nested", "description", true, (int)ConCommandFlags.FCVAR_LINKED_CONCOMMAND, _methodCallback);
+        NativeAPI.AddCommandListener(listenedName!, nesting, post);
+        NativeAPI.AddCommandListener(listenedName!, recording, post);
+        try
+        {
+            NativeAPI.IssueClientCommandFromServer(outerSlot, "css_test_nested");
+            Assert.Equal(new[] { (innerSlot, innerArgs), (outerSlot, outerArgs) }, received);
+        }
+        finally
+        {
+            NativeAPI.RemoveCommandListener(listenedName!, nesting, post);
+            NativeAPI.RemoveCommandListener(listenedName!, recording, post);
+            NativeAPI.RemoveCommand("css_test_nested", _methodCallback);
+        }
+    }
+
     private static void AssertExpired(CommandInfo info, CommandCallingContext context)
     {
         Assert.Throws<ObjectDisposedException>(() => info.ArgCount);
