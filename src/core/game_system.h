@@ -35,7 +35,6 @@ class CGameSystem : public CBaseGameSystem
     void Shutdown() override
     {
         CSSHARP_CORE_INFO("CGameSystem::Shutdown");
-        sm_bShutdown = true;
         delete sm_Factory;
         sm_Factory = nullptr;
     }
@@ -48,7 +47,6 @@ class CGameSystem : public CBaseGameSystem
     bool DoesGameSystemReallocate() override { return sm_Factory->ShouldAutoAdd(); }
 
     static CGameSystemStaticFactory<CGameSystem>* sm_Factory;
-    static inline bool sm_bShutdown = false;
 };
 
 extern IEntityResourceManifest* m_exportResourceManifest;
