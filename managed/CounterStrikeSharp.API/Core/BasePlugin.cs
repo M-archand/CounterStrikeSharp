@@ -717,6 +717,7 @@ namespace CounterStrikeSharp.API.Core
             }
 
             CallbackRegistry.RunIsolated(() => BaseMemoryFunction.UnhookAll(AssemblyLoadContext.GetLoadContext(GetType().Assembly)));
+            CallbackRegistry.RunIsolated(() => Capabilities.Capabilities.RemoveProviders(AssemblyLoadContext.GetLoadContext(GetType().Assembly)));
 
             foreach (var convar in ConVars)
             {
