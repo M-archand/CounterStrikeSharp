@@ -73,6 +73,8 @@ void ScriptCallback::Execute(bool bResetContext)
     // VPROF_BUDGET(m_profile_name.c_str(), "CS# Script Callbacks");
 
     const auto functions = GetFunctions();
+    // A listener can trigger this callback again, which overwrites m_root_context.
+    const fxNativeContext arguments = m_root_context;
     for (size_t nI = 0; nI < functions.size(); ++nI)
     {
         // An earlier listener can remove this one, and then its pointer may already be freed.
@@ -82,7 +84,8 @@ void ScriptCallback::Execute(bool bResetContext)
         {
             try
             {
-                fnMethodToCall(&ScriptContextStruct());
+                fxNativeContext context = arguments;
+                fnMethodToCall(&context);
             }
             catch (...)
             {

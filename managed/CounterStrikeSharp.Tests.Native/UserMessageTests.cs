@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
@@ -231,6 +232,100 @@ public class UserMessageTests
 
         // The message of the plugin is not affected.
         Assert.Equal(id, sent.Id);
+    }
+
+    [Fact]
+    public void NestedDispatch_UserMessage_KeepsTheArguments()
+    {
+        var plugin = NativeTestsPlugin.Instance;
+        var id = UserMessage.FindIdByName("TextMsg");
+        var texts = new List<string>();
+
+        using var outer = CreateTextMessage("css_nested_outer");
+        using var inner = CreateTextMessage("css_nested_inner");
+
+        UserMessage.UserMessageHandler nesting = message =>
+        {
+            if (ReadMarker(message) == "css_nested_outer") inner.Send();
+            return HookResult.Continue;
+        };
+        UserMessage.UserMessageHandler recording = message =>
+        {
+            if (ReadMarker(message) is { } text) texts.Add(text);
+            return HookResult.Continue;
+        };
+
+        plugin.HookUserMessage(id, nesting);
+        plugin.HookUserMessage(id, recording);
+        try
+        {
+            outer.Send();
+            Assert.Equal(new[] { "css_nested_inner", "css_nested_outer" }, texts);
+        }
+        finally
+        {
+            plugin.UnhookUserMessage(id, nesting);
+            plugin.UnhookUserMessage(id, recording);
+        }
+    }
+
+    [Fact]
+    public void UnhookingDuringDispatch_StillCountsTheResult()
+    {
+        var plugin = NativeTestsPlugin.Instance;
+        var id = UserMessage.FindIdByName("TextMsg");
+        var calls = new List<string>();
+
+        using var sent = CreateTextMessage("css_unhook");
+
+        // Two handlers, because with a single one nothing on the server shows whether its Stop counted.
+        UserMessage.UserMessageHandler first = null!;
+        UserMessage.UserMessageHandler second = message =>
+        {
+            if (ReadMarker(message) != null) calls.Add("second");
+            return HookResult.Continue;
+        };
+        first = message =>
+        {
+            if (ReadMarker(message) == null) return HookResult.Continue;
+            calls.Add("first");
+            plugin.UnhookUserMessage(id, first);
+            plugin.UnhookUserMessage(id, second);
+            return HookResult.Stop;
+        };
+
+        plugin.HookUserMessage(id, first);
+        plugin.HookUserMessage(id, second);
+        try
+        {
+            sent.Send();
+            Assert.Equal("first", Assert.Single(calls));
+
+            sent.Send();
+            Assert.Equal("first", Assert.Single(calls));
+        }
+        finally
+        {
+            plugin.UnhookUserMessage(id, first);
+            plugin.UnhookUserMessage(id, second);
+        }
+    }
+
+    private static UserMessage CreateTextMessage(string text)
+    {
+        var message = UserMessage.FromPartialName("TextMsg");
+        message.SetInt("dest", 2);
+        message.AddString("param", text);
+        message.Recipients.AddAllPlayers();
+        return message;
+    }
+
+    // Returns null for a message of the game, which can send this type too.
+    private static string? ReadMarker(UserMessage message)
+    {
+        if (message.GetRepeatedFieldCount("param") != 1) return null;
+        var text = message.ReadString("param", 0);
+        return text.StartsWith("css_") ? text : null;
     }
 
     [Fact]

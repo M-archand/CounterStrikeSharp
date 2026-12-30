@@ -127,6 +127,40 @@ public class ListenerTests
     }
 
     [Fact]
+    public async Task NestedDispatch_EntityCreated_KeepsTheArguments()
+    {
+        var plugin = NativeTestsPlugin.NativeTestsPlugin.Instance;
+        var created = new List<IntPtr>();
+        var nested = false;
+        CBaseModelEntity? outer = null, inner = null;
+
+        Listeners.OnEntityCreated nesting = _ =>
+        {
+            // `inner` is still null during the nested dispatch, so it cannot be the guard.
+            if (nested) return;
+            nested = true;
+            inner = Utilities.CreateEntityByName<CBaseModelEntity>("prop_dynamic");
+        };
+        Listeners.OnEntityCreated recording = entity => created.Add(entity.Handle);
+
+        plugin.RegisterListener(nesting);
+        plugin.RegisterListener(recording);
+        try
+        {
+            outer = Utilities.CreateEntityByName<CBaseModelEntity>("prop_dynamic");
+            Assert.Equal(new[] { inner!.Handle, outer!.Handle }, created);
+        }
+        finally
+        {
+            plugin.RemoveListener(nesting);
+            plugin.RemoveListener(recording);
+            outer?.Remove();
+            inner?.Remove();
+            await WaitOneFrame();
+        }
+    }
+
+    [Fact]
     public void CustomHudClickedIgnoresOtherEntities()
     {
         var gameClients = ValveInterface.ServerGameClients.Pointer;
@@ -328,6 +362,62 @@ public class ListenerTests
             NativeAPI.RemoveListener("OnEntityTakeDamagePre", preCallback);
             NativeAPI.RemoveListener("OnEntityTakeDamagePre", secondCallback);
             NativeAPI.RemoveListener("OnEntityTakeDamagePost", postCallback);
+        }
+    }
+
+    [Theory]
+    [InlineData("OnEntityTakeDamagePre")]
+    [InlineData("OnPlayerTakeDamagePre")]
+    [InlineData("OnEntityTakeDamagePost")]
+    [InlineData("OnPlayerTakeDamagePost")]
+    public async Task NestedDispatch_Damage_KeepsTheArguments(string listener)
+    {
+        var (player, pawn) = await CreateTestPlayerAsync();
+        CCSPlayerController? other = null;
+        await WaitUntilAsync(() =>
+        {
+            other = Utilities.GetPlayers().FirstOrDefault(p => p.IsBot && p != player &&
+                p.PlayerPawn.Value is { IsValid: true, LifeState: (byte)LifeState_t.LIFE_ALIVE });
+            return other != null;
+        }, "a second live test bot");
+        AssertTestPlayer(player, pawn);
+
+        var otherPawn = other!.PlayerPawn.Value!;
+        // The game ignores damage while a new spawn is protected.
+        pawn.GunGameImmunity = false;
+        otherPawn.GunGameImmunity = false;
+
+        var hits = new List<(IntPtr Victim, float Damage)>();
+        var nested = false;
+        var nesting = FunctionReference.Create((CBaseEntity victim, CTakeDamageInfo info) =>
+        {
+            if (!nested)
+            {
+                nested = true;
+                DealDamageFunc(other, other, 3);
+            }
+
+            return HookResult.Continue;
+        });
+        var recording = FunctionReference.Create((CBaseEntity victim, CTakeDamageInfo info) =>
+        {
+            hits.Add((victim.Handle, info.Damage));
+            return HookResult.Continue;
+        });
+
+        try
+        {
+            NativeAPI.AddListener(listener, nesting);
+            NativeAPI.AddListener(listener, recording);
+
+            DealDamageFunc(player, player, 10);
+
+            Assert.Equal(new[] { (otherPawn.Handle, 3f), (pawn.Handle, 10f) }, hits);
+        }
+        finally
+        {
+            NativeAPI.RemoveListener(listener, nesting);
+            NativeAPI.RemoveListener(listener, recording);
         }
     }
 

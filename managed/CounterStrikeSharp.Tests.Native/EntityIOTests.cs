@@ -134,6 +134,46 @@ public class EntityIOTests
     }
 
     [Fact]
+    public void NestedDispatch_EntityOutput_KeepsTheArguments()
+    {
+        var outer = Utilities.CreateEntityByName<CBaseModelEntity>("prop_dynamic");
+        var inner = Utilities.CreateEntityByName<CBaseModelEntity>("prop_dynamic");
+
+        Assert.NotNull(outer);
+        Assert.NotNull(inner);
+
+        var plugin = new HookOwner();
+        var callers = new List<IntPtr>();
+        EntityIO.EntityOutputHandler nesting = (_, _, _, caller, _, _) =>
+        {
+            if (caller.Handle == outer.Handle)
+                NativeAPI.AcceptInput(inner.Handle, "FireUser1", IntPtr.Zero, IntPtr.Zero, "", 0);
+            return HookResult.Continue;
+        };
+        EntityIO.EntityOutputHandler recording = (_, _, _, caller, _, _) =>
+        {
+            callers.Add(caller.Handle);
+            return HookResult.Continue;
+        };
+
+        try
+        {
+            plugin.HookEntityOutput("prop_dynamic", "OnUser1", nesting);
+            plugin.HookEntityOutput("prop_dynamic", "OnUser1", recording);
+
+            NativeAPI.AcceptInput(outer.Handle, "FireUser1", IntPtr.Zero, IntPtr.Zero, "", 0);
+
+            Assert.Equal(new[] { inner.Handle, outer.Handle }, callers);
+        }
+        finally
+        {
+            plugin.Dispose();
+            outer.Remove();
+            inner.Remove();
+        }
+    }
+
+    [Fact]
     public async Task AddEntityIOEvent_WithLegacyOutputId_FiresOutput()
     {
         var entity = Utilities.CreateEntityByName<CBaseModelEntity>("prop_dynamic");
