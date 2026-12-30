@@ -737,6 +737,8 @@ namespace CounterStrikeSharp.API.Core
                 CallbackRegistry.RunIsolated(() => timer.Kill());
             }
 
+            CallbackRegistry.RunIsolated(() => Timer.KillAll(AssemblyLoadContext.GetLoadContext(GetType().Assembly)));
+
             _disposed = true;
         }
     }

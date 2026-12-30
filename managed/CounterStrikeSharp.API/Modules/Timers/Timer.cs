@@ -15,6 +15,7 @@
  */
 
 using System;
+using System.Runtime.Loader;
 using CounterStrikeSharp.API.Core;
 
 namespace CounterStrikeSharp.API.Modules.Timers
@@ -29,8 +30,8 @@ namespace CounterStrikeSharp.API.Modules.Timers
 
     public class Timer : NativeObject
     {
-        // Native code deletes these after OnMapEnd without telling managed code.
-        private static readonly HashSet<Timer> MapTimers = new();
+        // Running timers only: the load context of an ended timer must stay free to unload.
+        private static readonly Dictionary<Timer, (AssemblyLoadContext? Context, bool StopOnMapChange)> _liveTimers = new();
 
         // Null once the timer has ended.
         private FunctionReference? _reference;
@@ -39,6 +40,7 @@ namespace CounterStrikeSharp.API.Modules.Timers
         {
             ArgumentNullException.ThrowIfNull(callback);
             var timerFlags = flags ?? 0;
+            var context = AssemblyLoadContext.GetLoadContext(callback.Method.Module.Assembly);
             _reference = timerFlags.HasFlag(TimerFlags.REPEAT)
                 ? FunctionReference.CreateUnshared(callback)
                 : FunctionReference.Create(() =>
@@ -47,7 +49,7 @@ namespace CounterStrikeSharp.API.Modules.Timers
                     callback();
                 }, FunctionLifetime.SingleUse);
             Handle = NativeAPI.CreateTimer(interval, _reference, (int)timerFlags);
-            if (timerFlags.HasFlag(TimerFlags.STOP_ON_MAPCHANGE)) MapTimers.Add(this);
+            _liveTimers.Add(this, (context, timerFlags.HasFlag(TimerFlags.STOP_ON_MAPCHANGE)));
         }
 
         public void Kill()
@@ -62,16 +64,26 @@ namespace CounterStrikeSharp.API.Modules.Timers
 
         internal static void KillMapTimers()
         {
-            foreach (var timer in MapTimers.ToArray())
+            foreach (var (timer, owner) in _liveTimers.ToArray())
             {
-                CallbackRegistry.RunIsolated(timer.Kill);
+                // Native code deletes these after OnMapEnd without telling managed code.
+                if (owner.StopOnMapChange) CallbackRegistry.RunIsolated(timer.Kill);
+            }
+        }
+
+        /// <summary>Kills every timer whose callback was loaded by <paramref name="context"/>.</summary>
+        internal static void KillAll(AssemblyLoadContext? context)
+        {
+            foreach (var (timer, owner) in _liveTimers.ToArray())
+            {
+                if (owner.Context == context) CallbackRegistry.RunIsolated(timer.Kill);
             }
         }
 
         private void End()
         {
             _reference = null;
-            MapTimers.Remove(this);
+            _liveTimers.Remove(this);
         }
     }
 }

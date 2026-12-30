@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using System.Runtime.Loader;
 using System.Threading.Tasks;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
@@ -633,6 +634,65 @@ public class TimerTests
         {
             timers.ForEach(timer => timer.Kill());
             plugin.Dispose();
+        }
+    }
+
+    [Theory]
+    [InlineData(0.3f, (TimerFlags)0)]
+    [InlineData(0.05f, TimerFlags.REPEAT)]
+    [InlineData(0.05f, TimerFlags.REPEAT | TimerFlags.STOP_ON_MAPCHANGE)]
+    public async Task PluginDispose_KillsTimersFromTheConstructor(float interval, TimerFlags flags)
+    {
+        await WaitOneFrame();
+
+        var calls = 0;
+        var plugin = new TimerOwner();
+        var (timer, closure) = StartTracked(callback => new Timer(interval, callback, flags), () => { calls++; });
+
+        try
+        {
+            if (flags.HasFlag(TimerFlags.REPEAT)) await WaitUntilAsync(() => calls > 0, "the timer to fire");
+
+            plugin.Dispose();
+            var callsAtDispose = calls;
+            ForceGc();
+            var outlivesPlugin = closure.IsAlive;
+
+            await WaitForSeconds(0.5f);
+            await WaitOneFrame();
+            Assert.Equal(callsAtDispose, calls);
+            Assert.False(outlivesPlugin, "The callback must not outlive the plugin");
+        }
+        finally
+        {
+            timer.Kill();
+            plugin.Dispose();
+        }
+    }
+
+    [Fact]
+    public async Task PluginDispose_KeepsTheTimerOfAnotherLoadContext()
+    {
+        await WaitOneFrame();
+
+        var calls = 0;
+        Action inner = () => { calls++; };
+        // The method of this delegate is Action.Invoke, which belongs to the default load context.
+        var callback = new Action(inner.Invoke);
+        Assert.NotSame(AssemblyLoadContext.GetLoadContext(typeof(TimerOwner).Assembly),
+            AssemblyLoadContext.GetLoadContext(callback.Method.Module.Assembly));
+        var timer = new Timer(0.05f, callback, TimerFlags.REPEAT);
+
+        try
+        {
+            new TimerOwner().Dispose();
+            ForceGc();
+
+            await WaitUntilAsync(() => calls > 0, "the timer of another plugin to fire");
+        }
+        finally
+        {
+            timer.Kill();
         }
     }
 
