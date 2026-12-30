@@ -172,7 +172,9 @@ KHook::Return<void> UserMessageManager::Hook_PostEvent(IGameEventSystem* hookThi
             // A handler can send this message again, or unhook itself, which deletes pCallback.
             for (auto fnMethodToCall : pCallback->GetFunctions())
             {
-                if (!fnMethodToCall) continue;
+                // Read again for each handler, because removing the last handler deletes the callback.
+                auto* current = pEventHook->m_pPreHook;
+                if (!fnMethodToCall || !current || !current->HasListener(fnMethodToCall)) continue;
                 fxNativeContext raw{};
                 ScriptContextRaw context(raw);
                 context.Reset();

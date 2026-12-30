@@ -414,7 +414,8 @@ HookResult ConCommandManager::ExecuteCommandCallbacks(
         // A listener can run another command, so each one gets its own context.
         for (auto fnMethodToCall : globalCallback->GetFunctions())
         {
-            if (!fnMethodToCall) continue;
+            // An earlier handler can remove this one, and then its pointer may already be freed.
+            if (!fnMethodToCall || !globalCallback->HasListener(fnMethodToCall)) continue;
             fxNativeContext raw{};
             ScriptContextRaw context(raw);
             context.Reset();
@@ -454,7 +455,8 @@ HookResult ConCommandManager::ExecuteCommandCallbacks(
     // A listener can run another command, so each one gets its own context.
     for (auto fnMethodToCall : pCallback->GetFunctions())
     {
-        if (!fnMethodToCall) continue;
+        // An earlier handler can remove this one, and then its pointer may already be freed.
+        if (!fnMethodToCall || !pCallback->HasListener(fnMethodToCall)) continue;
         fxNativeContext raw{};
         ScriptContextRaw context(raw);
         context.Reset();

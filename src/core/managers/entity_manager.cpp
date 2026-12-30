@@ -268,7 +268,8 @@ bool EntityManager::Hook_OnTakeDamage_Alive_Pre(CBaseEntity* entity, CTakeDamage
         // A listener can deal damage itself, so each one gets its own context.
         for (auto fnMethodToCall : cb_entity->GetFunctions())
         {
-            if (!fnMethodToCall) continue;
+            // An earlier handler can remove this one, and then its pointer may already be freed.
+            if (!fnMethodToCall || !cb_entity->HasListener(fnMethodToCall)) continue;
             fxNativeContext raw{};
             ScriptContextRaw context(raw);
             context.Reset();
@@ -296,7 +297,8 @@ bool EntityManager::Hook_OnTakeDamage_Alive_Pre(CBaseEntity* entity, CTakeDamage
         // A listener can deal damage itself, so each one gets its own context.
         for (auto fnMethodToCall : cb_player->GetFunctions())
         {
-            if (!fnMethodToCall) continue;
+            // An earlier handler can remove this one, and then its pointer may already be freed.
+            if (!fnMethodToCall || !cb_player->HasListener(fnMethodToCall)) continue;
             fxNativeContext raw{};
             ScriptContextRaw context(raw);
             context.Reset();
@@ -393,7 +395,8 @@ KHook::Return<void> DetourFireOutputInternal(CEntityIOOutput* const pThis,
             // A handler can fire an output itself, so each one gets its own context.
             for (auto fnMethodToCall : pCallbackPair->pre->GetFunctions())
             {
-                if (!fnMethodToCall) continue;
+                // An earlier handler can remove this one, and then its pointer may already be freed.
+                if (!fnMethodToCall || !pCallbackPair->pre->HasListener(fnMethodToCall)) continue;
                 fxNativeContext raw{};
                 ScriptContextRaw context(raw);
                 context.Reset();

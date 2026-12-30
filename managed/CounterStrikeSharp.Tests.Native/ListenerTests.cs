@@ -421,6 +421,47 @@ public class ListenerTests
         }
     }
 
+    [Theory]
+    [InlineData("OnEntityTakeDamagePre")]
+    [InlineData("OnPlayerTakeDamagePre")]
+    public async Task DamageListenerRemovedDuringDispatch_IsNotCalled(string listener)
+    {
+        var (player, _) = await CreateTestPlayerAsync();
+
+        var calls = new List<string>();
+        var removed = FunctionReference.Create(() =>
+        {
+            calls.Add("removed");
+            return HookResult.Continue;
+        });
+        var last = FunctionReference.Create(() =>
+        {
+            calls.Add("last");
+            return HookResult.Continue;
+        });
+        var remover = FunctionReference.Create(() =>
+        {
+            calls.Add("remover");
+            NativeAPI.RemoveListener(listener, removed);
+            return HookResult.Continue;
+        });
+
+        NativeAPI.AddListener(listener, remover);
+        NativeAPI.AddListener(listener, removed);
+        NativeAPI.AddListener(listener, last);
+        try
+        {
+            DealDamageFunc(player, player, 10);
+            Assert.Equal(new[] { "remover", "last" }, calls);
+        }
+        finally
+        {
+            NativeAPI.RemoveListener(listener, remover);
+            NativeAPI.RemoveListener(listener, removed);
+            NativeAPI.RemoveListener(listener, last);
+        }
+    }
+
     private static void DealDamageFunc(CCSPlayerController attacker, CCSPlayerController victim, int damage,
         object data = null, DamageTypes_t type = DamageTypes_t.DMG_ENERGYBEAM)
     {

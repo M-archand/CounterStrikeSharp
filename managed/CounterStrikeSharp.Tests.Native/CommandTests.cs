@@ -275,6 +275,49 @@ public class CommandTests
         }
     }
 
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData(null, true)]
+    [InlineData("css_test_removed", false)]
+    [InlineData("css_test_removed", true)]
+    public void ListenerRemovedDuringDispatch_IsNotCalled(string? listenedName, bool post)
+    {
+        var calls = new List<string>();
+        var removed = FunctionReference.Create(() =>
+        {
+            calls.Add("removed");
+            return HookResult.Continue;
+        });
+        var last = FunctionReference.Create(() =>
+        {
+            calls.Add("last");
+            return HookResult.Continue;
+        });
+        var remover = FunctionReference.Create(() =>
+        {
+            calls.Add("remover");
+            NativeAPI.RemoveCommandListener(listenedName!, removed, post);
+            return HookResult.Continue;
+        });
+
+        NativeAPI.AddCommand("css_test_removed", "description", true, (int)ConCommandFlags.FCVAR_LINKED_CONCOMMAND, _methodCallback);
+        NativeAPI.AddCommandListener(listenedName!, remover, post);
+        NativeAPI.AddCommandListener(listenedName!, removed, post);
+        NativeAPI.AddCommandListener(listenedName!, last, post);
+        try
+        {
+            NativeAPI.IssueClientCommandFromServer(1, "css_test_removed");
+            Assert.Equal(new[] { "remover", "last" }, calls);
+        }
+        finally
+        {
+            NativeAPI.RemoveCommandListener(listenedName!, remover, post);
+            NativeAPI.RemoveCommandListener(listenedName!, removed, post);
+            NativeAPI.RemoveCommandListener(listenedName!, last, post);
+            NativeAPI.RemoveCommand("css_test_removed", _methodCallback);
+        }
+    }
+
     private static void AssertExpired(CommandInfo info, CommandCallingContext context)
     {
         Assert.Throws<ObjectDisposedException>(() => info.ArgCount);

@@ -269,45 +269,57 @@ public class UserMessageTests
         }
     }
 
-    [Fact]
-    public void UnhookingDuringDispatch_StillCountsTheResult()
+    [Theory]
+    [InlineData(HookResult.Continue, false, false)]
+    [InlineData(HookResult.Continue, true, true)]
+    [InlineData(HookResult.Stop, true, false)]
+    public void UnhookingDuringDispatch_StillCountsTheResult(HookResult result, bool hookAgain, bool lastRuns)
     {
-        var plugin = NativeTestsPlugin.Instance;
         var id = UserMessage.FindIdByName("TextMsg");
         var calls = new List<string>();
 
         using var sent = CreateTextMessage("css_unhook");
 
-        // Two handlers, because with a single one nothing on the server shows whether its Stop counted.
-        UserMessage.UserMessageHandler first = null!;
-        UserMessage.UserMessageHandler second = message =>
+        var removed = FunctionReference.Create(() =>
         {
-            if (ReadMarker(message) != null) calls.Add("second");
+            calls.Add("removed");
             return HookResult.Continue;
-        };
-        first = message =>
+        });
+        var last = FunctionReference.Create(() =>
         {
-            if (ReadMarker(message) == null) return HookResult.Continue;
-            calls.Add("first");
-            plugin.UnhookUserMessage(id, first);
-            plugin.UnhookUserMessage(id, second);
-            return HookResult.Stop;
-        };
+            calls.Add("last");
+            return HookResult.Continue;
+        });
+        FunctionReference remover = null!;
+        remover = FunctionReference.Create(() =>
+        {
+            calls.Add("remover");
+            // Native code deletes the callback list when its last handler is removed.
+            NativeAPI.UnhookUsermessage(id, remover, HookMode.Pre);
+            NativeAPI.UnhookUsermessage(id, removed, HookMode.Pre);
+            NativeAPI.UnhookUsermessage(id, last, HookMode.Pre);
+            if (hookAgain) NativeAPI.HookUsermessage(id, last, HookMode.Pre);
+            return result;
+        });
 
-        plugin.HookUserMessage(id, first);
-        plugin.HookUserMessage(id, second);
+        NativeAPI.HookUsermessage(id, remover, HookMode.Pre);
+        NativeAPI.HookUsermessage(id, removed, HookMode.Pre);
+        NativeAPI.HookUsermessage(id, last, HookMode.Pre);
         try
         {
             sent.Send();
-            Assert.Equal("first", Assert.Single(calls));
+            // With Stop, `last` is hooked again, so only the Stop keeps it from being called.
+            Assert.Equal(lastRuns ? new[] { "remover", "last" } : new[] { "remover" }, calls);
 
+            calls.Clear();
             sent.Send();
-            Assert.Equal("first", Assert.Single(calls));
+            Assert.Equal(hookAgain ? new[] { "last" } : Array.Empty<string>(), calls);
         }
         finally
         {
-            plugin.UnhookUserMessage(id, first);
-            plugin.UnhookUserMessage(id, second);
+            NativeAPI.UnhookUsermessage(id, remover, HookMode.Pre);
+            NativeAPI.UnhookUsermessage(id, removed, HookMode.Pre);
+            NativeAPI.UnhookUsermessage(id, last, HookMode.Pre);
         }
     }
 

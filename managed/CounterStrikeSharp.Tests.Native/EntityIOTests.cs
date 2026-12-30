@@ -174,6 +174,48 @@ public class EntityIOTests
     }
 
     [Fact]
+    public void HandlerRemovedDuringDispatch_IsNotCalled()
+    {
+        var entity = Utilities.CreateEntityByName<CBaseModelEntity>("prop_dynamic");
+
+        Assert.NotNull(entity);
+
+        var calls = new List<string>();
+        var removed = FunctionReference.Create(() =>
+        {
+            calls.Add("removed");
+            return HookResult.Continue;
+        });
+        var last = FunctionReference.Create(() =>
+        {
+            calls.Add("last");
+            return HookResult.Continue;
+        });
+        var remover = FunctionReference.Create(() =>
+        {
+            calls.Add("remover");
+            NativeAPI.UnhookEntityOutput("prop_dynamic", "OnUser1", removed, HookMode.Pre);
+            return HookResult.Continue;
+        });
+
+        NativeAPI.HookEntityOutput("prop_dynamic", "OnUser1", remover, HookMode.Pre);
+        NativeAPI.HookEntityOutput("prop_dynamic", "OnUser1", removed, HookMode.Pre);
+        NativeAPI.HookEntityOutput("prop_dynamic", "OnUser1", last, HookMode.Pre);
+        try
+        {
+            NativeAPI.AcceptInput(entity.Handle, "FireUser1", IntPtr.Zero, IntPtr.Zero, "", 0);
+            Assert.Equal(new[] { "remover", "last" }, calls);
+        }
+        finally
+        {
+            NativeAPI.UnhookEntityOutput("prop_dynamic", "OnUser1", remover, HookMode.Pre);
+            NativeAPI.UnhookEntityOutput("prop_dynamic", "OnUser1", removed, HookMode.Pre);
+            NativeAPI.UnhookEntityOutput("prop_dynamic", "OnUser1", last, HookMode.Pre);
+            entity.Remove();
+        }
+    }
+
+    [Fact]
     public async Task AddEntityIOEvent_WithLegacyOutputId_FiresOutput()
     {
         var entity = Utilities.CreateEntityByName<CBaseModelEntity>("prop_dynamic");

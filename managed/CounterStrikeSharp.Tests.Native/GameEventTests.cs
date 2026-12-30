@@ -156,6 +156,54 @@ public class GameEventTests
         Assert.NotEqual(preHandle, postHandle);
     }
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task HandlerRemovedDuringDispatch_IsNotCalled(bool post, bool hookAgain)
+    {
+        await WaitOneFrame();
+
+        var calls = new List<string>();
+        var removed = FunctionReference.Create(() =>
+        {
+            calls.Add("removed");
+            return HookResult.Continue;
+        });
+        var last = FunctionReference.Create(() =>
+        {
+            calls.Add("last");
+            return HookResult.Continue;
+        });
+        FunctionReference remover = null!;
+        remover = FunctionReference.Create(() =>
+        {
+            calls.Add("remover");
+            // Native code deletes the callback list when its last handler is removed.
+            NativeAPI.UnhookEvent("hide_deathpanel", remover, post);
+            NativeAPI.UnhookEvent("hide_deathpanel", removed, post);
+            NativeAPI.UnhookEvent("hide_deathpanel", last, post);
+            if (hookAgain) NativeAPI.HookEvent("hide_deathpanel", last, post);
+            return HookResult.Continue;
+        });
+
+        NativeAPI.HookEvent("hide_deathpanel", remover, post);
+        NativeAPI.HookEvent("hide_deathpanel", removed, post);
+        NativeAPI.HookEvent("hide_deathpanel", last, post);
+        try
+        {
+            new EventHideDeathpanel(true).FireEvent(true);
+            Assert.Equal(hookAgain ? new[] { "remover", "last" } : new[] { "remover" }, calls);
+        }
+        finally
+        {
+            NativeAPI.UnhookEvent("hide_deathpanel", remover, post);
+            NativeAPI.UnhookEvent("hide_deathpanel", removed, post);
+            NativeAPI.UnhookEvent("hide_deathpanel", last, post);
+        }
+    }
+
     [Fact]
     public void CreateEvent_ReturnsValidPointer()
     {

@@ -209,7 +209,9 @@ KHook::Return<bool> EventManager::OnFireEvent(IGameEventManager2* hookThis, IGam
         auto functions = callback->GetFunctions();
         for (auto function : functions)
         {
-            if (!function) continue;
+            // Read again for each handler, because removing the last handler deletes the callback.
+            auto* current = eventHook->m_pPreHook;
+            if (!function || !current || !current->HasListener(function)) continue;
             fxNativeContext raw{};
             ScriptContextRaw context(raw);
             context.Reset();
@@ -241,7 +243,9 @@ KHook::Return<bool> EventManager::OnFireEvent(IGameEventManager2* hookThis, IGam
         auto functions = eventHook->m_pPostHook->GetFunctions();
         for (auto function : functions)
         {
-            if (!function) continue;
+            // Read again for each handler, because removing the last handler deletes the callback.
+            auto* current = eventHook->m_pPostHook;
+            if (!function || !current || !current->HasListener(function)) continue;
             fxNativeContext raw{};
             ScriptContextRaw context(raw);
             context.Reset();
