@@ -355,14 +355,6 @@ KHook::Return<void> DetourFireOutputInternal(CEntityIOOutput* const pThis,
                                              void* unk1,
                                              char* unk2)
 {
-    std::vector vecSearchKeys{ OutputKey_t("*", pThis->m_pDesc->m_pName), OutputKey_t("*", "*") };
-
-    if (pCaller)
-    {
-        vecSearchKeys.push_back(OutputKey_t(pCaller->GetClassname(), pThis->m_pDesc->m_pName));
-        vecSearchKeys.push_back(OutputKey_t(pCaller->GetClassname(), "*"));
-    }
-
     std::vector<CallbackPair*> vecCallbackPairs;
 
     if (pCaller)
@@ -370,8 +362,13 @@ KHook::Return<void> DetourFireOutputInternal(CEntityIOOutput* const pThis,
         CSSHARP_CORE_TRACE("[EntityManager][FireOutputHook] - {}, {}", pThis->m_pDesc->m_pName, pCaller->GetClassname());
 
         auto& hookMap = globals::entityManager.m_pHookMap;
+        if (hookMap.empty()) return { KHook::Action::Ignore };
 
-        for (auto& searchKey : vecSearchKeys)
+        const std::string_view svClassname = pCaller->GetClassname();
+        const std::string_view svOutput = pThis->m_pDesc->m_pName;
+        const OutputKeyView_t searchKeys[] = { { "*", svOutput }, { "*", "*" }, { svClassname, svOutput }, { svClassname, "*" } };
+
+        for (const auto& searchKey : searchKeys)
         {
             auto search = hookMap.find(searchKey);
             if (search != hookMap.end())

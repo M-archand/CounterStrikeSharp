@@ -17,6 +17,9 @@
 #pragma once
 
 #include <map>
+#include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 #include "core/function.h"
@@ -52,6 +55,14 @@ namespace counterstrikesharp {
 class ScriptCallback;
 
 typedef std::pair<std::string, std::string> OutputKey_t;
+typedef std::pair<std::string_view, std::string_view> OutputKeyView_t;
+
+// Lets the hook map look up a key without copying its strings.
+struct OutputKeyLess
+{
+    using is_transparent = void;
+    bool operator()(const OutputKeyView_t& lhs, const OutputKeyView_t& rhs) const { return lhs < rhs; }
+};
 
 class CEntityListener : public IEntityListener
 {
@@ -86,7 +97,7 @@ class EntityManager : public GlobalClass
     void HookEntityOutput(const char* szClassname, const char* szOutput, CallbackT fnCallback, HookMode mode);
     void UnhookEntityOutput(const char* szClassname, const char* szOutput, CallbackT fnCallback, HookMode mode);
     CEntityListener entityListener;
-    std::map<OutputKey_t, CallbackPair*> m_pHookMap;
+    std::map<OutputKey_t, CallbackPair*, OutputKeyLess> m_pHookMap;
     bool Hook_OnTakeDamage_Alive_Pre(CBaseEntity* entity, CTakeDamageInfo* info, CTakeDamageResult* pResult);
     void Hook_OnTakeDamage_Alive_Post(CBaseEntity* entity, CTakeDamageInfo* info, CTakeDamageResult* pResult);
     ValveFunction* Func_OnTakeDamage;

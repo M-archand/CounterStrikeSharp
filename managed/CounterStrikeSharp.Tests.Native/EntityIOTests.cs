@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
 using CounterStrikeSharp.API.Modules.Entities;
+using CounterStrikeSharp.API.Modules.Utils;
 using Moq;
 using Xunit;
 
@@ -193,6 +194,30 @@ public class EntityIOTests
 
             FunctionReference.Remove(callback.Identifier);
             entity.Remove();
+        }
+    }
+
+    [Fact]
+    public async Task FireOutput_WithoutHooks_StillReachesItsConnections()
+    {
+        var entity = Utilities.CreateEntityByName<CBaseModelEntity>("prop_dynamic");
+
+        Assert.NotNull(entity);
+
+        var handle = new CHandle<CBaseModelEntity>(entity.EntityHandle.Raw);
+
+        try
+        {
+            NativeAPI.AcceptInput(entity.Handle, "AddOutput", IntPtr.Zero, IntPtr.Zero, "OnUser1>!self>Kill>>0>-1", 0);
+            await WaitOneFrame();
+            Assert.NotNull(handle.Value);
+
+            NativeAPI.AcceptInput(entity.Handle, "FireUser1", IntPtr.Zero, IntPtr.Zero, "", 0);
+            await WaitUntilAsync(() => handle.Value == null, "the output to kill its entity");
+        }
+        finally
+        {
+            handle.Value?.Remove();
         }
     }
 }
