@@ -17,6 +17,7 @@
 #pragma once
 
 #include <map>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -97,7 +98,7 @@ class EntityManager : public GlobalClass
     void HookEntityOutput(const char* szClassname, const char* szOutput, CallbackT fnCallback, HookMode mode);
     void UnhookEntityOutput(const char* szClassname, const char* szOutput, CallbackT fnCallback, HookMode mode);
     CEntityListener entityListener;
-    std::map<OutputKey_t, CallbackPair*, OutputKeyLess> m_pHookMap;
+    std::map<OutputKey_t, std::shared_ptr<CallbackPair>, OutputKeyLess> m_pHookMap;
     bool Hook_OnTakeDamage_Alive_Pre(CBaseEntity* entity, CTakeDamageInfo* info, CTakeDamageResult* pResult);
     void Hook_OnTakeDamage_Alive_Post(CBaseEntity* entity, CTakeDamageInfo* info, CTakeDamageResult* pResult);
     ValveFunction* Func_OnTakeDamage;

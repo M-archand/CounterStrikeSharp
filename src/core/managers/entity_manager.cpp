@@ -184,12 +184,12 @@ void CEntityListener::OnEntityParentChanged(CEntityInstance* pEntity, CEntityIns
 void EntityManager::HookEntityOutput(const char* szClassname, const char* szOutput, CallbackT fnCallback, HookMode mode)
 {
     auto outputKey = OutputKey_t(szClassname, szOutput);
-    CallbackPair* pCallbackPair;
+    std::shared_ptr<CallbackPair> pCallbackPair;
 
     auto search = m_pHookMap.find(outputKey);
     if (search == m_pHookMap.end())
     {
-        m_pHookMap[outputKey] = new CallbackPair();
+        m_pHookMap[outputKey] = std::make_shared<CallbackPair>();
         pCallbackPair = m_pHookMap[outputKey];
     }
     else
@@ -206,7 +206,7 @@ void EntityManager::UnhookEntityOutput(const char* szClassname, const char* szOu
     auto search = m_pHookMap.find(outputKey);
     if (search != m_pHookMap.end())
     {
-        auto* pCallbackPair = search->second;
+        const auto& pCallbackPair = search->second;
 
         auto* pCallback = mode == Pre ? pCallbackPair->pre : pCallbackPair->post;
 
@@ -361,7 +361,8 @@ KHook::Return<void> DetourFireOutputInternal(CEntityIOOutput* const pThis,
                                              void* unk1,
                                              char* unk2)
 {
-    std::vector<CallbackPair*> vecCallbackPairs;
+    // A handler can remove the last hook of a pair, so this dispatch keeps the pair alive.
+    std::vector<std::shared_ptr<CallbackPair>> vecCallbackPairs;
 
     if (pCaller)
     {
@@ -388,7 +389,7 @@ KHook::Return<void> DetourFireOutputInternal(CEntityIOOutput* const pThis,
 
     HookResult result = HookResult::Continue;
 
-    for (auto pCallbackPair : vecCallbackPairs)
+    for (const auto& pCallbackPair : vecCallbackPairs)
     {
         if (pCallbackPair->pre->GetFunctionCount())
         {
@@ -431,7 +432,7 @@ KHook::Return<void> DetourFireOutputInternal(CEntityIOOutput* const pThis,
     KHook::Recall(m_pFireOutputInternal, KHook::Return<void>{ KHook::Action::Ignore }, pThis, pActivator, pCaller, value, flDelay, unk1,
                   unk2);
 
-    for (auto pCallbackPair : vecCallbackPairs)
+    for (const auto& pCallbackPair : vecCallbackPairs)
     {
         if (pCallbackPair->post->GetFunctionCount())
         {

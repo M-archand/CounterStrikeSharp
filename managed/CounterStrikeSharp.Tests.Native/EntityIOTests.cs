@@ -215,6 +215,108 @@ public class EntityIOTests
         }
     }
 
+    [Theory]
+    [InlineData(HookMode.Pre, false)]
+    [InlineData(HookMode.Pre, true)]
+    [InlineData(HookMode.Post, false)]
+    [InlineData(HookMode.Post, true)]
+    public void OnlyHandler_RemovesItselfDuringDispatch(HookMode mode, bool nested)
+    {
+        var entity = Utilities.CreateEntityByName<CBaseModelEntity>("prop_dynamic");
+
+        Assert.NotNull(entity);
+
+        var calls = 0;
+        FunctionReference handler = null!;
+        handler = FunctionReference.Create(() =>
+        {
+            calls++;
+            if (nested && calls == 1)
+                NativeAPI.AcceptInput(entity.Handle, "FireUser1", IntPtr.Zero, IntPtr.Zero, "", 0);
+            else
+                // No handler is left after this, but the dispatch still reads the hook of this output.
+                NativeAPI.UnhookEntityOutput("prop_dynamic", "OnUser1", handler, mode);
+            return HookResult.Continue;
+        });
+
+        NativeAPI.HookEntityOutput("prop_dynamic", "OnUser1", handler, mode);
+        try
+        {
+            NativeAPI.AcceptInput(entity.Handle, "FireUser1", IntPtr.Zero, IntPtr.Zero, "", 0);
+            Assert.Equal(nested ? 2 : 1, calls);
+
+            NativeAPI.AcceptInput(entity.Handle, "FireUser1", IntPtr.Zero, IntPtr.Zero, "", 0);
+            Assert.Equal(nested ? 2 : 1, calls);
+        }
+        finally
+        {
+            NativeAPI.UnhookEntityOutput("prop_dynamic", "OnUser1", handler, mode);
+            entity.Remove();
+        }
+    }
+
+    [Theory]
+    [InlineData(HookMode.Pre)]
+    [InlineData(HookMode.Post)]
+    public void LastHandlerOfALaterKey_RemovedDuringDispatch(HookMode mode)
+    {
+        var entity = Utilities.CreateEntityByName<CBaseModelEntity>("prop_dynamic");
+
+        Assert.NotNull(entity);
+
+        var calls = new List<string>();
+        var removed = FunctionReference.Create(() =>
+        {
+            calls.Add("removed");
+            return HookResult.Continue;
+        });
+        var remover = FunctionReference.Create(() =>
+        {
+            calls.Add("remover");
+            NativeAPI.UnhookEntityOutput("prop_dynamic", "OnUser1", removed, mode);
+            return HookResult.Continue;
+        });
+
+        // The dispatch calls the handlers of "*" before those of the class name.
+        NativeAPI.HookEntityOutput("prop_dynamic", "OnUser1", removed, mode);
+        NativeAPI.HookEntityOutput("*", "OnUser1", remover, mode);
+        try
+        {
+            NativeAPI.AcceptInput(entity.Handle, "FireUser1", IntPtr.Zero, IntPtr.Zero, "", 0);
+            Assert.Equal("remover", Assert.Single(calls));
+        }
+        finally
+        {
+            NativeAPI.UnhookEntityOutput("prop_dynamic", "OnUser1", removed, mode);
+            NativeAPI.UnhookEntityOutput("*", "OnUser1", remover, mode);
+            entity.Remove();
+        }
+    }
+
+    [Fact]
+    public async Task HookAndUnhook_ManyTimes_DoesNotLeak()
+    {
+        InputArgument callback = FunctionReference.Create(() => HookResult.Continue);
+        long before = 0;
+
+        // One batch per frame, because a long frame delays the console commands of the next tests.
+        for (var batch = 0; batch <= 40; batch++)
+        {
+            if (batch == 1) before = Environment.WorkingSet;
+            for (var i = 0; i < 5_000; i++)
+            {
+                NativeAPI.HookEntityOutput("prop_dynamic", "OnUser1", callback, HookMode.Pre);
+                NativeAPI.UnhookEntityOutput("prop_dynamic", "OnUser1", callback, HookMode.Pre);
+            }
+
+            await WaitOneFrame();
+        }
+
+        // A leak of the native hook costs about 0.9 KB per cycle, which is 180 MB here.
+        var grownMb = (Environment.WorkingSet - before) / (1024 * 1024);
+        Assert.True(grownMb < 30, $"The working set grew by {grownMb} MB.");
+    }
+
     [Fact]
     public async Task AddEntityIOEvent_WithLegacyOutputId_FiresOutput()
     {
