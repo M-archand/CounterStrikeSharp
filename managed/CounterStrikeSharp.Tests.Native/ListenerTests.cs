@@ -221,9 +221,13 @@ public class ListenerTests
         Assert.Equal(pawn.Handle, victim!.Handle);
     }
 
-    [Fact(Skip = "Damage func broken")]
+    [Fact]
     public async Task TakeDamageListenersAreFired()
     {
+        var (player, pawn) = await CreateTestPlayerAsync();
+        // The game ignores damage while a new spawn is protected.
+        pawn.GunGameImmunity = false;
+
         int preCallCount = 0;
         int postCallCount = 0;
 
@@ -236,17 +240,10 @@ public class ListenerTests
             NativeAPI.AddListener("OnEntityTakeDamagePre", preCallback);
             NativeAPI.AddListener("OnEntityTakeDamagePost", postCallback);
 
-            // Spawn a bot and deal damage to it
-            NativeAPI.IssueServerCommand("bot_kick");
-            NativeAPI.IssueServerCommand("bot_add");
-            await WaitOneFrame();
-
-            var player = Utilities.GetPlayers().FirstOrDefault(p => p.IsBot);
-            var playerHealth = player.PlayerPawn.Value.Health;
+            var playerHealth = pawn.Health;
             DealDamageFunc(player, player, 10);
 
-            await WaitOneFrame();
-            Assert.Equal(playerHealth - 10, player.PlayerPawn.Value.Health);
+            Assert.Equal(playerHealth - 10, pawn.Health);
 
             Assert.Equal(1, preCallCount);
             Assert.Equal(1, postCallCount);
@@ -281,16 +278,22 @@ public class ListenerTests
         }
     }
 
-    [Fact(Skip = "Damage func broken")]
-    public async Task TakeDamageListenerCanBeCancelled()
+    [Theory]
+    [InlineData(HookResult.Handled, 2)]
+    [InlineData(HookResult.Stop, 1)]
+    public async Task TakeDamageListenerCanBeCancelled(HookResult result, int expectedPreCalls)
     {
+        var (player, pawn) = await CreateTestPlayerAsync();
+        // The game ignores damage while a new spawn is protected.
+        pawn.GunGameImmunity = false;
+
         int preCallCount = 0;
         int postCallCount = 0;
 
         Listeners.OnEntityTakeDamagePre preCallback = (entityPtr, damageInfoPtr) =>
         {
             preCallCount++;
-            return HookResult.Stop;
+            return result;
         };
 
         Listeners.OnEntityTakeDamagePre secondCallback = (entityPtr, damageInfoPtr) =>
@@ -307,20 +310,18 @@ public class ListenerTests
             NativeAPI.AddListener("OnEntityTakeDamagePre", secondCallback);
             NativeAPI.AddListener("OnEntityTakeDamagePost", postCallback);
 
-            // Spawn a bot and deal damage to it
-            NativeAPI.IssueServerCommand("bot_kick");
-            NativeAPI.IssueServerCommand("bot_add");
-            await WaitOneFrame();
-
-            var player = Utilities.GetPlayers().FirstOrDefault(p => p.IsBot);
-            var playerHealth = player.PlayerPawn.Value.Health;
+            var playerHealth = pawn.Health;
             DealDamageFunc(player, player, 10);
 
-            await WaitOneFrame();
-            Assert.Equal(player.PlayerPawn.Value.Health, playerHealth);
+            Assert.Equal(playerHealth, pawn.Health);
 
-            Assert.Equal(1, preCallCount);
+            Assert.Equal(expectedPreCalls, preCallCount);
             Assert.Equal(0, postCallCount);
+
+            // Without the blocking result, the same damage must hurt.
+            result = HookResult.Continue;
+            DealDamageFunc(player, player, 10);
+            Assert.Equal(playerHealth - 10, pawn.Health);
         }
         finally
         {
