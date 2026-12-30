@@ -1,6 +1,7 @@
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
 using CounterStrikeSharp.API.Modules.Events;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using Xunit;
 
@@ -8,6 +9,39 @@ namespace NativeTestsPlugin;
 
 public class GameEventTests
 {
+    private static readonly List<string> _loadHookCalls = [];
+
+    // On a cold server start, Load runs before the game loop, so native code queues these hooks.
+    internal static void HookEventsOnLoad()
+    {
+        BasePlugin.GameEventHandler<EventSurvivalTeammateRespawn> Record(string call) => (_, _) =>
+        {
+            _loadHookCalls.Add(call);
+            return HookResult.Continue;
+        };
+
+        var removed = FunctionReference.Create(Record("removed"));
+
+        NativeTestsPlugin.Instance.RegisterEventHandler(Record("pre 1"), HookMode.Pre);
+        NativeAPI.HookEvent("survival_teammate_respawn", removed, false);
+        NativeTestsPlugin.Instance.RegisterEventHandler(Record("pre 2"), HookMode.Pre);
+        NativeTestsPlugin.Instance.RegisterEventHandler(Record("post 1"), HookMode.Post);
+        NativeTestsPlugin.Instance.RegisterEventHandler(Record("post 2"), HookMode.Post);
+
+        NativeAPI.UnhookEvent("survival_teammate_respawn", removed, false);
+    }
+
+    [Fact]
+    public async Task HooksMadeDuringLoad_KeepTheirOrder_AndCanBeRemoved()
+    {
+        await WaitOneFrame();
+
+        _loadHookCalls.Clear();
+        new EventSurvivalTeammateRespawn(true).FireEvent(true);
+
+        Assert.Equal(["pre 1", "pre 2", "post 1", "post 2"], _loadHookCalls);
+    }
+
     [Fact]
     public async Task CanRegisterAndDeregisterEventHandlers()
     {

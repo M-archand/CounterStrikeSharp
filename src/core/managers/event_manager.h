@@ -37,8 +37,8 @@ class CUtlString;
 #include <public/igameevents.h>
 
 #include <map>
-#include <stack>
 #include <string>
+#include <vector>
 
 #include "core/global_listener.h"
 #include "core/globals.h"
@@ -103,7 +103,7 @@ class EventManager : public IGameEventListener2, public GlobalClass
 
     std::map<std::string, EventHook*> m_hooksMap;
 
-    std::stack<PendingEventHook> m_PendingHooks;
+    std::vector<PendingEventHook> m_PendingHooks;
 };
 
 } // namespace counterstrikesharp

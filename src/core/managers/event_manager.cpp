@@ -45,12 +45,11 @@ void EventManager::OnStartup() {}
 
 void EventManager::OnGameLoopInitialized()
 {
-    while (!m_PendingHooks.empty())
+    for (const auto& pendingHook : m_PendingHooks)
     {
-        const auto& pendingHook = m_PendingHooks.top();
         HookEvent(pendingHook.m_Name.c_str(), pendingHook.m_fnCallback, pendingHook.m_bPost);
-        m_PendingHooks.pop();
     }
+    m_PendingHooks.clear();
 }
 
 void EventManager::OnAllInitialized() {}
@@ -79,7 +78,7 @@ bool EventManager::HookEvent(const char* szName, CallbackT fnCallback, bool bPos
     if (!globals::gameLoopInitialized)
     {
         const PendingEventHook pendingHook{ szName, fnCallback, bPost };
-        m_PendingHooks.push(pendingHook);
+        m_PendingHooks.push_back(pendingHook);
         return true;
     }
 
@@ -144,6 +143,12 @@ bool EventManager::UnhookEvent(const char* szName, CallbackT fnCallback, bool bP
 {
     EventHook* pHook;
     ScriptCallback* pCallback;
+
+    // Hooks made before the game loop are not in m_hooksMap yet.
+    const auto nRemoved = std::erase_if(m_PendingHooks, [&](const PendingEventHook& pendingHook) {
+        return pendingHook.m_fnCallback == fnCallback && pendingHook.m_bPost == bPost && pendingHook.m_Name == szName;
+    });
+    if (nRemoved > 0) return true;
 
     auto search = m_hooksMap.find(szName);
     if (search == m_hooksMap.end())
