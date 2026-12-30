@@ -165,6 +165,37 @@ public class VirtualFunctionTests
         }
     }
 
+    private static int _targetCalls;
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static int ReturnSecondArgument(int first, int second)
+    {
+        _targetCalls++;
+        return second;
+    }
+
+    [Theory]
+    [InlineData(DataType.DATA_TYPE_VARIANT, DataType.DATA_TYPE_INT)]
+    [InlineData(DataType.DATA_TYPE_VOID, DataType.DATA_TYPE_INT)]
+    [InlineData(DataType.DATA_TYPE_INT, DataType.DATA_TYPE_VARIANT)]
+    public unsafe void ExecuteVirtualFunction_UnsupportedType_ThrowsWithoutCallingTheFunction(DataType firstArgument, DataType returnType)
+    {
+        delegate* unmanaged[Cdecl]<int, int, int> target = &ReturnSecondArgument;
+        var vtable = (IntPtr)(&target);
+        var supported = NativeAPI.CreateVirtualFunctionFromVTable(vtable, 0, 2, (int)DataType.DATA_TYPE_INT,
+            [DataType.DATA_TYPE_INT, DataType.DATA_TYPE_INT]);
+        var unsupported = NativeAPI.CreateVirtualFunctionFromVTable(vtable, 0, 2, (int)returnType,
+            [firstArgument, DataType.DATA_TYPE_INT]);
+        _targetCalls = 0;
+
+        Assert.Equal(2, NativeAPI.ExecuteVirtualFunction<int>(supported, false, [1, 2]));
+        Assert.Equal(1, _targetCalls);
+
+        var exception = Assert.Throws<NativeException>(() => NativeAPI.ExecuteVirtualFunction<int>(unsupported, false, [1, 2]));
+        Assert.StartsWith("Unsupported", exception.Message);
+        Assert.Equal(1, _targetCalls);
+    }
+
     [Fact]
     public async Task MemoryHook_PluginDispose_RemovesTheHooksAndReleasesTheHandlers()
     {

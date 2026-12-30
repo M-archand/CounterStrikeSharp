@@ -34,7 +34,6 @@
 #include "core/log.h"
 #include "dyncall/dyncall/dyncall.h"
 
-#include <cassert>
 #include <thread>
 
 namespace counterstrikesharp {
@@ -145,8 +144,8 @@ void ValveFunction::Call(ScriptContext& script_context, int offset, bool bypass)
                 dcArgPointer(g_pCallVM, (void*)script_context.GetArgument<const char*>(contextIndex));
                 break;
             default:
-                assert(!"Unknown function parameter type!");
-                break;
+                script_context.ThrowNativeError("Unsupported type %i for function parameter %i", (int)m_Args[i], (int)i);
+                return;
         }
     }
 
@@ -168,7 +167,7 @@ void ValveFunction::Call(ScriptContext& script_context, int offset, bool bypass)
             CSSHARP_SCALAR_DATA_TYPES(RET)
 #undef RET
         default:
-            assert(!"Unknown function return type!");
+            script_context.ThrowNativeError("Unsupported function return type %i", (int)m_eReturnType);
             break;
     }
 }
