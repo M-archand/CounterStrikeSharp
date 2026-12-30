@@ -696,6 +696,67 @@ public class TimerTests
         }
     }
 
+    [Fact]
+    public async Task KillTimer_WithTheHandlesOfEndedTimers_KeepsTheNewTimers()
+    {
+        await WaitOneFrame();
+
+        const int count = 64;
+        var calls = 0;
+        var unused = FunctionReference.Create(() => { });
+        var staleHandles = Enumerable.Range(0, count).Select(_ => NativeAPI.CreateTimer(60f, unused, 0)).ToList();
+        staleHandles.ForEach(NativeAPI.KillTimer);
+        // Native code deletes killed timers at the end of a frame.
+        await WaitOneFrame();
+        await WaitOneFrame();
+        var timers = Enumerable.Range(0, count).Select(_ => new Timer(0.05f, () => { calls++; })).ToList();
+
+        try
+        {
+            staleHandles.ForEach(NativeAPI.KillTimer);
+            await WaitForSeconds(0.2f);
+            await WaitOneFrame();
+
+            Assert.Equal(count, calls);
+        }
+        finally
+        {
+            timers.ForEach(timer => timer.Kill());
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AddTimer_DropsEndedTimersFromTheList(bool tickTimer)
+    {
+        await WaitOneFrame();
+
+        var fired = false;
+        var plugin = new TimerOwner();
+        Timer Start(float interval, Action callback) => tickTimer
+            ? plugin.AddTickTimer((int)(interval / Server.TickInterval), callback)
+            : plugin.AddTimer(interval, callback);
+
+        try
+        {
+            var running = Start(60f, () => { });
+            Start(0.05f, () => { fired = true; });
+            Start(60f, () => { }).Kill();
+            await WaitUntilAsync(() => fired, "the timer to fire");
+
+            var added = Start(60f, () => { });
+
+            Assert.Equal(new[] { running, added }, plugin.Timers);
+            // Plugins kill their timers in such a loop, so Kill must not change the list.
+            foreach (var timer in plugin.Timers) timer.Kill();
+        }
+        finally
+        {
+            plugin.Dispose();
+        }
+    }
+
     // Not inlined, so that no local of the test keeps the closure alive.
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static (Timer Timer, WeakReference Closure) StartTracked(Func<Action, Timer> start, Action onCall)

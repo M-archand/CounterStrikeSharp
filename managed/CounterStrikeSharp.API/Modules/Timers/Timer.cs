@@ -36,6 +36,8 @@ namespace CounterStrikeSharp.API.Modules.Timers
         // Null once the timer has ended.
         private FunctionReference? _reference;
 
+        internal bool HasEnded => _reference == null;
+
         public Timer(float interval, Action callback, TimerFlags? flags = null) : base(IntPtr.Zero)
         {
             ArgumentNullException.ThrowIfNull(callback);

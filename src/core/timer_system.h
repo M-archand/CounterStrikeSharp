@@ -49,9 +49,10 @@ class Timer
     friend class TimerSystem;
 
   public:
-    Timer(float interval, double exec_time, CallbackT callback, int flags);
+    Timer(uint64_t id, float interval, double exec_time, CallbackT callback, int flags);
     ~Timer();
 
+    uint64_t m_id;
     float m_interval;
     ScriptCallback* m_callback;
     int m_flags;
@@ -77,8 +78,8 @@ class TimerSystem : public GlobalClass
     void RunFrame();
     void RemoveMapChangeTimers();
     void SweepKilledTimers();
-    timers::Timer* CreateTimer(float interval, CallbackT callback, int flags);
-    void KillTimer(timers::Timer* timer);
+    uint64_t CreateTimer(float interval, CallbackT callback, int flags);
+    void KillTimer(uint64_t timer_id);
     double GetTickedTime();
 
   private:
@@ -86,6 +87,8 @@ class TimerSystem : public GlobalClass
     bool m_has_map_simulated = false;
     float m_last_ticked_time = 0.0f;
     ScriptCallback* m_on_tick_callback_ = nullptr;
+    // Never reused, so the ID of an ended timer cannot match a newer timer.
+    uint64_t m_next_timer_id = 1;
 
     std::vector<timers::Timer*> m_once_off_timers;
     std::vector<timers::Timer*> m_repeat_timers;

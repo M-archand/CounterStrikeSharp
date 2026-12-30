@@ -21,7 +21,7 @@
 
 namespace counterstrikesharp {
 
-timers::Timer* CreateTimer(ScriptContext& script_context)
+uint64_t CreateTimer(ScriptContext& script_context)
 {
     auto interval = script_context.GetArgument<float>(0);
     auto callback = script_context.GetArgument<CallbackT>(1);
@@ -32,8 +32,8 @@ timers::Timer* CreateTimer(ScriptContext& script_context)
 
 void KillTimer(ScriptContext& script_context)
 {
-    auto timer = script_context.GetArgument<timers::Timer*>(0);
-    globals::timerSystem.KillTimer(timer);
+    auto timer_id = script_context.GetArgument<uint64_t>(0);
+    globals::timerSystem.KillTimer(timer_id);
 }
 
 REGISTER_NATIVES(timers, {

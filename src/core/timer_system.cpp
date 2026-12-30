@@ -46,8 +46,8 @@ double universal_time = 0.0f;
 double timer_next_think = 0.0f;
 } // namespace timers
 
-timers::Timer::Timer(float interval, double exec_time, CallbackT callback, int flags)
-    : m_interval(interval), m_exec_time(exec_time), m_flags(flags), m_kill_me(false), m_in_exec(false)
+timers::Timer::Timer(uint64_t id, float interval, double exec_time, CallbackT callback, int flags)
+    : m_id(id), m_interval(interval), m_exec_time(exec_time), m_flags(flags), m_kill_me(false), m_in_exec(false)
 {
     m_callback = globals::callbackManager.CreateCallback("Timer");
     m_callback->AddListener(callback);
@@ -189,34 +189,34 @@ void TimerSystem::RemoveMapChangeTimers()
     std::erase_if(m_repeat_timers, isMapChangeTimer);
 }
 
-timers::Timer* TimerSystem::CreateTimer(float interval, CallbackT callback, int flags)
+uint64_t TimerSystem::CreateTimer(float interval, CallbackT callback, int flags)
 {
     double exec_time = timers::universal_time + interval;
 
-    auto timer = new timers::Timer(interval, exec_time, callback, flags);
+    auto timer = new timers::Timer(m_next_timer_id++, interval, exec_time, callback, flags);
 
     if (flags & TIMER_FLAG_REPEAT)
     {
         m_repeat_timers.push_back(timer);
-        return timer;
+        return timer->m_id;
     }
 
     m_once_off_timers.push_back(timer);
-    return timer;
+    return timer->m_id;
 }
 
-void TimerSystem::KillTimer(timers::Timer* timer)
+void TimerSystem::KillTimer(uint64_t timer_id)
 {
-    if (!timer) return;
-
-    if (std::find(m_repeat_timers.begin(), m_repeat_timers.end(), timer) == m_repeat_timers.end() &&
-        std::find(m_once_off_timers.begin(), m_once_off_timers.end(), timer) == m_once_off_timers.end())
+    for (auto* list : { &m_repeat_timers, &m_once_off_timers })
     {
+        // New timers go to the end, so each list is sorted by ID.
+        auto it = std::ranges::lower_bound(*list, timer_id, {}, &timers::Timer::m_id);
+        if (it == list->end() || (*it)->m_id != timer_id) continue;
+
+        // Deferred so a kill issued from inside another timer's callback never shifts the list RunFrame walks.
+        (*it)->m_kill_me = true;
         return;
     }
-
-    // Deferred so a kill issued from inside another timer's callback never shifts the list RunFrame walks.
-    timer->m_kill_me = true;
 }
 
 double TimerSystem::GetTickedTime() { return timers::universal_time; }

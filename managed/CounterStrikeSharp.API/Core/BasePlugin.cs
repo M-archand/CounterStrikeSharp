@@ -381,9 +381,7 @@ namespace CounterStrikeSharp.API.Core
         /// <returns>An instance of the <see cref="Timer"/></returns>
         public Timer AddTimer(float interval, Action callback, TimerFlags? flags = null)
         {
-            var timer = new Timer(interval, callback, flags ?? 0);
-            Timers.Add(timer);
-            return timer;
+            return TrackTimer(new Timer(interval, callback, flags ?? 0));
         }
 
         /// <summary>
@@ -396,7 +394,13 @@ namespace CounterStrikeSharp.API.Core
         /// <returns>An instance of the <see cref="Timer"/></returns>
         public Timer AddTickTimer(int tickInterval, Action callback, TimerFlags? flags = null)
         {
-            var timer = new Timer(tickInterval * Server.TickInterval, callback, flags ?? 0);
+            return TrackTimer(new Timer(tickInterval * Server.TickInterval, callback, flags ?? 0));
+        }
+
+        private Timer TrackTimer(Timer timer)
+        {
+            // Not in Timer.Kill, because plugins call Kill while they loop over Timers.
+            Timers.RemoveAll(other => other.HasEnded);
             Timers.Add(timer);
             return timer;
         }
