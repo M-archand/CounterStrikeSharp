@@ -21,7 +21,7 @@ namespace counterstrikesharp {
 void TickScheduler::schedule(int tick, std::function<void()> callback)
 {
     std::lock_guard<std::mutex> lock(taskMutex);
-    scheduledTasks.push(std::make_pair(tick, callback));
+    scheduledTasks.emplace(tick, callback);
 }
 
 std::vector<std::function<void()>> TickScheduler::getCallbacks(int currentTick)
@@ -36,10 +36,10 @@ std::vector<std::function<void()>> TickScheduler::getCallbacks(int currentTick)
     }
 
     // Process tasks due for the current tick
-    while (!scheduledTasks.empty() && scheduledTasks.top().first <= currentTick)
+    while (!scheduledTasks.empty() && scheduledTasks.begin()->first <= currentTick)
     {
-        callbacksToRun.push_back(scheduledTasks.top().second);
-        scheduledTasks.pop();
+        callbacksToRun.push_back(scheduledTasks.begin()->second);
+        scheduledTasks.erase(scheduledTasks.begin());
     }
 
     return callbacksToRun;

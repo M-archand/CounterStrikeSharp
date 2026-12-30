@@ -130,7 +130,7 @@ void TimerSystem::RunFrame()
     // Execute phase never erases: KillTimer only flags, SweepKilledTimers deletes afterwards.
     // Sizes are captured so timers created inside a callback fire next frame, as before.
     const size_t once_off_count = m_once_off_timers.size();
-    for (size_t i = once_off_count; i-- > 0;)
+    for (size_t i = 0; i < once_off_count; i++)
     {
         auto timer = m_once_off_timers[i];
         if (timer->m_kill_me || timers::universal_time < timer->m_exec_time) continue;
@@ -143,7 +143,7 @@ void TimerSystem::RunFrame()
     }
 
     const size_t repeat_count = m_repeat_timers.size();
-    for (size_t i = repeat_count; i-- > 0;)
+    for (size_t i = 0; i < repeat_count; i++)
     {
         auto timer = m_repeat_timers[i];
         if (timer->m_kill_me || timers::universal_time < timer->m_exec_time) continue;

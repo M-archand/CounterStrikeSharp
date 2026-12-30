@@ -15,28 +15,21 @@
  */
 
 #include <functional>
-#include <queue>
+#include <map>
 #include <mutex>
 #include <condition_variable>
+#include <vector>
 
 namespace counterstrikesharp {
 class TickScheduler
 {
   public:
-    struct TaskComparator
-    {
-        bool operator()(const std::pair<int, std::function<void()>>& a, const std::pair<int, std::function<void()>>& b) const
-        {
-            return a.first > b.first;
-        }
-    };
-
     void schedule(int tick, std::function<void()> callback);
     std::vector<std::function<void()>> getCallbacks(int currentTick);
 
   private:
-    std::priority_queue<std::pair<int, std::function<void()>>, std::vector<std::pair<int, std::function<void()>>>, TaskComparator>
-        scheduledTasks;
+    // A multimap keeps the insertion order of tasks for the same tick.
+    std::multimap<int, std::function<void()>> scheduledTasks;
     std::mutex taskMutex;
 };
 } // namespace counterstrikesharp

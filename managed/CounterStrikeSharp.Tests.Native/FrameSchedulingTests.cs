@@ -192,6 +192,27 @@ public class FrameSchedulingTests
     }
 
     [Fact]
+    public async Task RunOnTick_KeepsTheOrderOfTasksForTheSameTick()
+    {
+        await WaitOneFrame();
+
+        const int count = 32;
+        var order = new List<int>();
+        var firstTick = Server.TickCount + 2;
+
+        // Even numbers go to the first tick, odd numbers to the next one.
+        for (int i = 0; i < count; i++)
+        {
+            var index = i;
+            Server.RunOnTick(firstTick + i % 2, () => order.Add(index));
+        }
+
+        await Server.RunOnTickAsync(firstTick + 2, () => { });
+
+        Assert.Equal(Enumerable.Range(0, count).OrderBy(i => i % 2), order);
+    }
+
+    [Fact]
     public async Task QueueTaskForFrame_PassesZeroedContext()
     {
         var tcs = new TaskCompletionSource<(int Arg0, IntPtr Arg1)>();

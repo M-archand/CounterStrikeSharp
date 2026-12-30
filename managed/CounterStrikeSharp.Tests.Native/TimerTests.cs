@@ -121,6 +121,32 @@ public class TimerTests
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Timers_DueInTheSameFrame_FireInCreationOrder(bool repeat)
+    {
+        await WaitOneFrame();
+
+        const int count = 8;
+        var order = new List<int>();
+        TimerFlags? flags = repeat ? TimerFlags.REPEAT : null;
+        var timers = Enumerable.Range(0, count).Select(i => new Timer(0.05f, () => { order.Add(i); }, flags)).ToList();
+
+        try
+        {
+            await WaitForSeconds(0.2f);
+            await WaitOneFrame();
+
+            Assert.True(order.Count >= (repeat ? 2 : 1) * count, $"Timers fired {order.Count} times");
+            Assert.Equal(Enumerable.Range(0, order.Count).Select(i => i % count), order);
+        }
+        finally
+        {
+            timers.ForEach(timer => timer.Kill());
+        }
+    }
+
     [Fact]
     public async Task KillTimer_StopsExecution()
     {
@@ -366,45 +392,47 @@ public class TimerTests
     }
 
     [Fact]
-    public async Task KillTimer_OfAnEarlierOnceOffTimerFromACallback_KeepsTheOtherTimers()
+    public async Task KillTimer_OfTheNextOnceOffTimerFromACallback_KeepsTheOtherTimers()
     {
         await WaitOneFrame();
 
-        var earlierFired = false;
         var killerFired = false;
+        var nextFired = false;
         var laterFired = false;
-        var earlier = new Timer(0.05f, () => { earlierFired = true; });
+        Timer? next = null;
         var killer = new Timer(0.05f, () =>
         {
             killerFired = true;
-            earlier.Kill();
+            next!.Kill();
         });
+        next = new Timer(0.05f, () => { nextFired = true; });
         var later = new Timer(0.3f, () => { laterFired = true; });
 
         await WaitForSeconds(0.5f);
         await WaitOneFrame();
 
         Assert.True(killerFired);
-        Assert.False(earlierFired);
+        Assert.False(nextFired);
         Assert.True(laterFired, "The timer after the killer in the list must still fire");
     }
 
     [Fact]
-    public async Task KillTimer_OfAnEarlierRepeatingTimerAndItselfFromACallback_KeepsTheOtherTimers()
+    public async Task KillTimer_OfTheNextRepeatingTimerAndItselfFromACallback_KeepsTheOtherTimers()
     {
         await WaitOneFrame();
 
-        var earlierCalls = 0;
         var killerCalls = 0;
+        var nextCalls = 0;
         var laterCalls = 0;
         Timer? killer = null;
-        var earlier = new Timer(0.05f, () => { earlierCalls++; }, TimerFlags.REPEAT);
+        Timer? next = null;
         killer = new Timer(0.05f, () =>
         {
             killerCalls++;
-            earlier.Kill();
+            next!.Kill();
             killer!.Kill();
         }, TimerFlags.REPEAT);
+        next = new Timer(0.05f, () => { nextCalls++; }, TimerFlags.REPEAT);
         var later = new Timer(0.2f, () => { laterCalls++; }, TimerFlags.REPEAT);
 
         try
@@ -413,7 +441,7 @@ public class TimerTests
             await WaitOneFrame();
 
             Assert.Equal(1, killerCalls);
-            Assert.Equal(0, earlierCalls);
+            Assert.Equal(0, nextCalls);
             Assert.True(laterCalls >= 1, $"The timer after the killer in the list must keep firing, fired {laterCalls} times");
         }
         finally
@@ -423,19 +451,21 @@ public class TimerTests
     }
 
     [Fact]
-    public async Task KillTimer_OfTwoEarlierTimersFromACallback_DoesNotRunPastTheList()
+    public async Task KillTimer_OfTheNextTwoTimersFromACallback_DoesNotRunPastTheList()
     {
         await WaitOneFrame();
 
         var fired = 0;
-        var first = new Timer(0.05f, () => { fired++; });
-        var second = new Timer(0.05f, () => { fired++; });
+        Timer? first = null;
+        Timer? second = null;
         var killer = new Timer(0.05f, () =>
         {
             fired++;
-            first.Kill();
-            second.Kill();
+            first!.Kill();
+            second!.Kill();
         });
+        first = new Timer(0.05f, () => { fired++; });
+        second = new Timer(0.05f, () => { fired++; });
 
         await WaitForSeconds(0.2f);
         await WaitOneFrame();
