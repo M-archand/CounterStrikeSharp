@@ -462,6 +462,102 @@ public class ListenerTests
         }
     }
 
+    [Theory]
+    [InlineData("OnEntityTakeDamagePre")]
+    [InlineData("OnPlayerTakeDamagePre")]
+    [InlineData("OnEntityTakeDamagePost")]
+    [InlineData("OnPlayerTakeDamagePost")]
+    public async Task DamageHandler_RemovesItselfDuringDispatch(string listener)
+    {
+        var (player, _) = await CreateTestPlayerAsync();
+
+        var calls = new List<string>();
+        var nested = false;
+        var nesting = FunctionReference.Create(() =>
+        {
+            if (!nested)
+            {
+                nested = true;
+                // The nested dispatch removes `remover`, but the outer dispatch still has it in its copy.
+                DealDamageFunc(player, player, 3);
+            }
+
+            return HookResult.Continue;
+        });
+        FunctionReference remover = null!;
+        remover = FunctionReference.Create(() =>
+        {
+            calls.Add("remover");
+            NativeAPI.RemoveListener(listener, remover);
+            return HookResult.Continue;
+        });
+        var middle = FunctionReference.Create(() =>
+        {
+            calls.Add("middle");
+            return HookResult.Continue;
+        });
+        var last = FunctionReference.Create(() =>
+        {
+            calls.Add("last");
+            return HookResult.Continue;
+        });
+
+        NativeAPI.AddListener(listener, nesting);
+        NativeAPI.AddListener(listener, remover);
+        NativeAPI.AddListener(listener, middle);
+        NativeAPI.AddListener(listener, last);
+        try
+        {
+            DealDamageFunc(player, player, 10);
+            DealDamageFunc(player, player, 10);
+
+            // The nested dispatch gives the first three calls, then the outer one and the second damage give two each.
+            Assert.Equal(new[] { "remover", "middle", "last", "middle", "last", "middle", "last" }, calls);
+        }
+        finally
+        {
+            NativeAPI.RemoveListener(listener, nesting);
+            NativeAPI.RemoveListener(listener, remover);
+            NativeAPI.RemoveListener(listener, middle);
+            NativeAPI.RemoveListener(listener, last);
+        }
+    }
+
+    [Theory]
+    [InlineData("OnEntityTakeDamagePre", HookResult.Handled)]
+    [InlineData("OnEntityTakeDamagePre", HookResult.Stop)]
+    [InlineData("OnPlayerTakeDamagePre", HookResult.Handled)]
+    [InlineData("OnPlayerTakeDamagePre", HookResult.Stop)]
+    public async Task DamageHandlerThatRemovesItself_StillBlocksTheDamage(string listener, HookResult result)
+    {
+        var (player, pawn) = await CreateTestPlayerAsync();
+        // The game ignores damage while a new spawn is protected.
+        pawn.GunGameImmunity = false;
+
+        FunctionReference handler = null!;
+        handler = FunctionReference.Create(() =>
+        {
+            NativeAPI.RemoveListener(listener, handler);
+            return result;
+        });
+
+        NativeAPI.AddListener(listener, handler);
+        try
+        {
+            var health = pawn.Health;
+            DealDamageFunc(player, player, 10);
+            Assert.Equal(health, pawn.Health);
+
+            // The handler is gone, so the same damage must hurt.
+            DealDamageFunc(player, player, 10);
+            Assert.Equal(health - 10, pawn.Health);
+        }
+        finally
+        {
+            NativeAPI.RemoveListener(listener, handler);
+        }
+    }
+
     private static void DealDamageFunc(CCSPlayerController attacker, CCSPlayerController victim, int damage,
         object data = null, DamageTypes_t type = DamageTypes_t.DMG_ENERGYBEAM)
     {
