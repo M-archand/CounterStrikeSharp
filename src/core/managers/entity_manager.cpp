@@ -234,13 +234,11 @@ KHook::Return<void> EntityManager::CheckTransmit(ISource2GameEntities* hookThis,
 
     if (callback && callback->GetFunctionCount())
     {
-        CCheckTransmitInfoList* infoList = new CCheckTransmitInfoList(ppInfoList, nInfoCount);
+        CCheckTransmitInfoList infoList(ppInfoList, nInfoCount);
 
         callback->ScriptContext().Reset();
-        callback->ScriptContext().Push(infoList);
+        callback->ScriptContext().Push(&infoList);
         callback->Execute();
-
-        delete infoList;
     }
     return { KHook::Action::Ignore };
 }
