@@ -84,6 +84,44 @@ public class GameEventTests
         Assert.Throws<ObjectDisposedException>(() => receivedInfo!.DontBroadcast);
     }
 
+    [Theory]
+    [InlineData(HookResult.Continue)]
+    [InlineData(HookResult.Handled)]
+    public async Task PostHandlerAddedByAPreHandler_GetsACopyOfTheChangedEvent(HookResult preResult)
+    {
+        await WaitOneFrame();
+
+        var (preHandle, postHandle) = (IntPtr.Zero, IntPtr.Zero);
+        long duration = 0;
+        BasePlugin.GameEventHandler<EventShowSurvivalRespawnStatus> post = (@event, _) =>
+        {
+            (postHandle, duration) = (@event.Handle, @event.Duration);
+            return HookResult.Continue;
+        };
+        BasePlugin.GameEventHandler<EventShowSurvivalRespawnStatus> pre = (@event, _) =>
+        {
+            preHandle = @event.Handle;
+            @event.Duration = 42;
+            NativeTestsPlugin.Instance.RegisterEventHandler(post, HookMode.Post);
+            return preResult;
+        };
+
+        NativeTestsPlugin.Instance.RegisterEventHandler(pre, HookMode.Pre);
+        try
+        {
+            new EventShowSurvivalRespawnStatus(true) { Duration = 1 }.FireEvent(true);
+        }
+        finally
+        {
+            NativeTestsPlugin.Instance.DeregisterEventHandler(pre, HookMode.Pre);
+            NativeTestsPlugin.Instance.DeregisterEventHandler(post, HookMode.Post);
+        }
+
+        Assert.Equal(42, duration);
+        Assert.NotEqual(IntPtr.Zero, postHandle);
+        Assert.NotEqual(preHandle, postHandle);
+    }
+
     [Fact]
     public void CreateEvent_ReturnsValidPointer()
     {

@@ -222,7 +222,8 @@ KHook::Return<bool> EventManager::OnFireEvent(IGameEventManager2* hookThis, IGam
     auto freeEvent = [hookThis](IGameEvent* event) {
         if (event) hookThis->FreeEvent(event);
     };
-    std::unique_ptr<IGameEvent, decltype(freeEvent)> copy(hookThis->DuplicateEvent(pEvent), freeEvent);
+    // Checked after the pre handlers, because one of them can add the first post handler.
+    std::unique_ptr<IGameEvent, decltype(freeEvent)> copy(eventHook->m_pPostHook ? hookThis->DuplicateEvent(pEvent) : nullptr, freeEvent);
     // A suppressed event is still visible to downstream hooks. Release it only
     // after the rest of the shared hook chain has finished using it.
     std::unique_ptr<IGameEvent, decltype(freeEvent)> suppressed(blocked ? pEvent : nullptr, freeEvent);
