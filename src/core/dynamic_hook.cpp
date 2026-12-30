@@ -7,6 +7,16 @@
 #include <string>
 
 namespace counterstrikesharp {
+DCCallVM* PrepareCallVM(int mode)
+{
+    constexpr DCsize CallVMSize = 4096;
+    // Never freed: a destructor could run before the last hooked call on this thread.
+    static thread_local DCCallVM* vm = dcNewCallVM(CallVMSize);
+    dcMode(vm, mode);
+    dcReset(vm);
+    return vm;
+}
+
 namespace {
 char Signature(DataType_t type)
 {
@@ -61,21 +71,18 @@ void Push(DCCallVM* vm, DataType_t type, const DCValue& v)
 }
 DCValue Call(void* address, const DynamicHookContext& frame)
 {
-    // A fresh VM is necessary: the target can recursively invoke another hook.
-    auto vm = std::unique_ptr<DCCallVM, decltype(&dcFree)>(dcNewCallVM((frame.arguments.size() + 8) * 16), dcFree);
-    if (!vm) throw std::bad_alloc();
-    dcMode(vm.get(), DC_CALL_C_DEFAULT);
+    auto* vm = PrepareCallVM(DC_CALL_C_DEFAULT);
     for (size_t i = 0; i < frame.arguments.size(); ++i)
-        Push(vm.get(), frame.types[i], frame.arguments[i]);
+        Push(vm, frame.types[i], frame.arguments[i]);
     DCValue result{};
     switch (frame.returnType)
     {
         case DATA_TYPE_VOID:
-            dcCallVoid(vm.get(), address);
+            dcCallVoid(vm, address);
             break;
-#define RET(E, T, F, N, D)                          \
-    case DATA_TYPE_##E:                             \
-        result.F = (T)dcCall##D(vm.get(), address); \
+#define RET(E, T, F, N, D)                    \
+    case DATA_TYPE_##E:                       \
+        result.F = (T)dcCall##D(vm, address); \
         break;
             CSSHARP_SCALAR_DATA_TYPES(RET)
 #undef RET

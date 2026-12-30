@@ -120,11 +120,7 @@ void ValveFunction::Call(ScriptContext& script_context, int offset, bool bypass)
 {
     if (!IsCallable()) return;
 
-    auto callVM = std::unique_ptr<DCCallVM, decltype(&dcFree)>(dcNewCallVM(4096), dcFree);
-    if (!callVM) throw std::bad_alloc();
-    auto* g_pCallVM = callVM.get();
-    dcReset(g_pCallVM);
-    dcMode(g_pCallVM, m_iCallingConvention);
+    auto* g_pCallVM = PrepareCallVM(m_iCallingConvention);
 
     for (size_t i = 0; i < m_Args.size(); i++)
     {

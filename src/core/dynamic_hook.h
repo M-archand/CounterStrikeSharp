@@ -10,7 +10,12 @@
 #include <string>
 #include <vector>
 
+struct DCCallVM_;
+
 namespace counterstrikesharp {
+
+// Returns the empty call VM of this thread. Nested calls can share it: dyncall copies the arguments before it calls the target.
+DCCallVM_* PrepareCallVM(int mode);
 
 enum DataType_t
 {

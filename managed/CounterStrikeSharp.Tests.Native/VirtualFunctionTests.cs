@@ -196,6 +196,73 @@ public class VirtualFunctionTests
         Assert.Equal(1, _targetCalls);
     }
 
+    private static IntPtr _nestedFunction;
+    private static Exception? _nestedFailure;
+
+    // Every value depends on the depth. Some integers do not fit into registers, so they use the stack.
+    private static object[] NestedArguments(int depth) =>
+    [
+        depth, depth + 0.25, depth * 100 + 12, depth * 100 + 13, depth * 100 + 14, depth * 100 + 15,
+        depth * 100 + 16, depth * 100 + 17, depth * 100 + 18, depth + 0.5f
+    ];
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static int CallItselfThenCheckArguments(int depth, double second, int third, int fourth, int fifth, int sixth,
+        int seventh, int eighth, int ninth, float tenth)
+    {
+        // An exception that leaves this method ends the server process.
+        try
+        {
+            _targetCalls++;
+            if (depth > 0)
+            {
+                Assert.Equal(1000 + depth - 1,
+                    NativeAPI.ExecuteVirtualFunction<int>(_nestedFunction, false, NestedArguments(depth - 1)));
+            }
+
+            object[] received = [depth, second, third, fourth, fifth, sixth, seventh, eighth, ninth, tenth];
+            Assert.Equal(NestedArguments(depth), received);
+        }
+        catch (Exception exception)
+        {
+            _nestedFailure ??= exception;
+        }
+
+        return 1000 + depth;
+    }
+
+    [Fact]
+    public unsafe void ExecuteVirtualFunction_NestedCalls_KeepTheirOwnArguments()
+    {
+        delegate* unmanaged[Cdecl]<int, double, int, int, int, int, int, int, int, float, int> target = &CallItselfThenCheckArguments;
+        var types = NestedArguments(0).Select(argument => (object)argument.GetType().ToValidDataType()).ToArray();
+        _nestedFunction = NativeAPI.CreateVirtualFunctionFromVTable((IntPtr)(&target), 0, types.Length,
+            (int)DataType.DATA_TYPE_INT, types);
+        _nestedFailure = null;
+        _targetCalls = 0;
+
+        var result = NativeAPI.ExecuteVirtualFunction<int>(_nestedFunction, false, NestedArguments(3));
+
+        Assert.Null(_nestedFailure);
+        Assert.Equal(1003, result);
+        Assert.Equal(4, _targetCalls);
+    }
+
+    [Fact]
+    public unsafe void ExecuteVirtualFunction_AfterAFailedCall_GetsItsOwnArguments()
+    {
+        delegate* unmanaged[Cdecl]<int, int, int> target = &ReturnSecondArgument;
+        var vtable = (IntPtr)(&target);
+        var supported = NativeAPI.CreateVirtualFunctionFromVTable(vtable, 0, 2, (int)DataType.DATA_TYPE_INT,
+            [DataType.DATA_TYPE_INT, DataType.DATA_TYPE_INT]);
+        // The unsupported type comes second, so the first argument is already bound when the call fails.
+        var unsupported = NativeAPI.CreateVirtualFunctionFromVTable(vtable, 0, 2, (int)DataType.DATA_TYPE_INT,
+            [DataType.DATA_TYPE_INT, DataType.DATA_TYPE_VARIANT]);
+
+        Assert.Throws<NativeException>(() => NativeAPI.ExecuteVirtualFunction<int>(unsupported, false, [1, 2]));
+        Assert.Equal(4, NativeAPI.ExecuteVirtualFunction<int>(supported, false, [3, 4]));
+    }
+
     [Fact]
     public async Task MemoryHook_PluginDispose_RemovesTheHooksAndReleasesTheHandlers()
     {
