@@ -14,6 +14,7 @@
  *  along with CounterStrikeSharp.  If not, see <https://www.gnu.org/licenses/>. *
  */
 
+#include <cstring>
 #include <ios>
 #include <sstream>
 #include <unordered_map>
@@ -107,16 +108,20 @@ ValveFunction* CreateVirtualFunctionBySignature(ScriptContext& script_context)
 
     auto* function_addr = FindSignature(binary_name, signature_hex_string);
 
-    if (signature_hex_string == std::string(globals::gameConfig->GetSignature("CBaseEntity_TakeDamageOld")))
-    {
-        // Special case for TakeDamageOld as we have detoured it
-        return globals::entityManager.Func_OnTakeDamage;
-    }
-
     if (function_addr == nullptr)
     {
         script_context.ThrowNativeError("Could not find signature %s", signature_hex_string);
         return nullptr;
+    }
+
+    // Null when the gamedata key is missing or the entity manager stopped early
+    auto* take_damage_function = globals::entityManager.Func_OnTakeDamage;
+    const auto* take_damage_signature = globals::gameConfig->GetSignature("CBaseEntity_TakeDamageOld");
+
+    if (take_damage_function != nullptr && take_damage_signature != nullptr && strcmp(signature_hex_string, take_damage_signature) == 0)
+    {
+        // Special case for TakeDamageOld as we have detoured it
+        return take_damage_function;
     }
 
     auto args = std::vector<DataType_t>();

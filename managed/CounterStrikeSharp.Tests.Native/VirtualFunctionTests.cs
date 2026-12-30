@@ -91,6 +91,33 @@ public class VirtualFunctionTests
         Assert.Equal(fourFlags.Handle, fourFlagsAgain.Handle);
     }
 
+    // Aborts the server when the native library is older than this test.
+    [Theory]
+    [InlineData(null)]
+    [InlineData("DE AD BE EF DE AD BE EF DE AD BE EF")]
+    public void CreateVirtualFunctionBySignature_MissingSignature_Throws(string? signature)
+    {
+        var exception = Assert.Throws<NativeException>(() => NativeAPI.CreateVirtualFunctionBySignature(IntPtr.Zero,
+            Addresses.ServerPath, signature!, 0, (int)DataType.DATA_TYPE_VOID, []));
+
+        Assert.StartsWith("Could not find signature", exception.Message);
+    }
+
+    [Fact]
+    public void CreateVirtualFunctionBySignature_TakeDamage_ReturnsTheSharedFunction()
+    {
+        var signature = GameData.GetSignature("CBaseEntity_TakeDamageOld");
+
+        // Other argument types would give a separate function for any other signature.
+        var first = NativeAPI.CreateVirtualFunctionBySignature(IntPtr.Zero, Addresses.ServerPath, signature, 0,
+            (int)DataType.DATA_TYPE_VOID, []);
+        var second = NativeAPI.CreateVirtualFunctionBySignature(IntPtr.Zero, Addresses.ServerPath, signature, 1,
+            (int)DataType.DATA_TYPE_INT, [DataType.DATA_TYPE_POINTER]);
+
+        Assert.NotEqual(IntPtr.Zero, first);
+        Assert.Equal(first, second);
+    }
+
     [Fact]
     public void VirtualFunction_SameTypeDifferentVTables_CreatesSeparateFunctions()
     {
