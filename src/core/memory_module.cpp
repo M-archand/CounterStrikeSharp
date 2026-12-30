@@ -553,10 +553,19 @@ void* CModule::FindSignature(const char* signature)
         return nullptr;
     }
 
+    // Holds only found addresses, so a missing signature is searched again.
+    if (const auto cached = m_signatureCache.find(signature); cached != m_signatureCache.end())
+    {
+        return cached->second;
+    }
+
     for (const auto& segment : m_vecSegments)
     {
         if (auto address = KHook::LookupSignature(reinterpret_cast<void*>(segment.address), segment.bytes.size(), signature))
+        {
+            m_signatureCache[signature] = address;
             return address;
+        }
     }
 
     auto pData = CGameConfig::HexToByte(signature);
@@ -566,22 +575,18 @@ void* CModule::FindSignature(const char* signature)
         return nullptr;
     }
 
-    auto pOld = this->FindSignature(pData);
-    auto pNew = this->FindSignatureAlternative(pData);
-
-    if (pOld != pNew)
+    auto address = this->FindSignature(pData);
+    if (!address)
     {
-        CSSHARP_CORE_DEBUG(
-            "Signature {} found different pointers using different signature scanning methods. Found old address: {}, new address: {}",
-            signature, (void*)pOld, (void*)pNew);
+        address = this->FindSignatureAlternative(pData);
     }
 
-    if (pNew)
+    if (address)
     {
-        return pNew;
+        m_signatureCache[signature] = address;
     }
 
-    return pOld;
+    return address;
 }
 
 void* CModule::FindSignature(const std::vector<int16_t>& sigBytes)

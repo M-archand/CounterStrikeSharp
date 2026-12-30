@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -116,6 +117,25 @@ public class VirtualFunctionTests
 
         Assert.NotEqual(IntPtr.Zero, first);
         Assert.Equal(first, second);
+    }
+
+    [Fact]
+    public void FindSignature_SameSignatureAgain_DoesNotScanAgain()
+    {
+        var signature = GameData.GetSignature("CCSNavArea_IsValidNavMesh");
+        var address = NativeAPI.FindSignature(Addresses.ServerPath, signature);
+        Assert.NotEqual(IntPtr.Zero, address);
+
+        var stopwatch = Stopwatch.StartNew();
+        for (var i = 0; i < 100; i++)
+        {
+            Assert.Equal(address, NativeAPI.FindSignature(Addresses.ServerPath, signature));
+        }
+
+        stopwatch.Stop();
+
+        // One scan takes about 40 ms, so 100 scans take about 4 s.
+        Assert.True(stopwatch.ElapsedMilliseconds < 1000, $"100 searches took {stopwatch.ElapsedMilliseconds} ms");
     }
 
     [Fact]

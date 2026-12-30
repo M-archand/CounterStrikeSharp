@@ -131,6 +131,7 @@ class CModule
     std::uintptr_t m_baseAddress{};
     std::unordered_map<std::string, std::uintptr_t> _symbols{};
     std::unordered_map<std::string, std::uintptr_t> _interfaces{};
+    std::unordered_map<std::string, void*> m_signatureCache{};
     using fnCreateInterface = void* (*)(const char*);
     fnCreateInterface m_fnCreateInterface{};
 
