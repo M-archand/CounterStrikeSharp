@@ -229,6 +229,18 @@ public class RealConVarTests : IDisposable
     }
 
     [Fact]
+    public void ConVarWithoutDescription_ReturnsAnEmptyDescription()
+    {
+        var conVar = new ConVar<int>(new ConVarCreationOptions<int> { Name = NewName(), DefaultValue = 42 });
+        _created.Add(conVar);
+
+        // The name is the last native result before the description is read.
+        Assert.StartsWith("css_itest_cvar_", conVar.Name);
+        Assert.Equal(string.Empty, conVar.Description);
+        Assert.Contains("value=42, description=, type=Int32", conVar.ToString());
+    }
+
+    [Fact]
     public void BoundsCanBeUpdatedAfterCreation()
     {
         var conVar = Create(0, -100, 100);

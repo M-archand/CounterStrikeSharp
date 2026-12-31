@@ -157,12 +157,8 @@ static void GetConvarHelpText(ScriptContext& script_context)
         return;
     }
 
-    if (!ref.GetConVarData()->HasHelpText())
-    {
-        return;
-    }
-
-    script_context.SetResult(ref.GetConVarData()->GetHelpText());
+    auto data = ref.GetConVarData();
+    script_context.SetResult(data->HasHelpText() ? data->GetHelpText() : "");
 }
 
 static void IsConvarValid(ScriptContext& script_context)

@@ -103,11 +103,17 @@ namespace CounterStrikeSharp.API.Core
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         [SecurityCritical]
-        private void InternalReset()
+        private unsafe void InternalReset()
         {
             m_extContext.numArguments = 0;
             m_extContext.numResults = 0;
             m_extContext.hasError = 0;
+
+            // A native that sets no result must not return the result of the previous native.
+            fixed (byte* result = m_extContext.result)
+            {
+                *(long*)result = 0;
+            }
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]

@@ -48,6 +48,23 @@ public class ScriptContextTests
     }
 
     [Fact]
+    public unsafe void Reset_ClearsTheResultOfThePreviousNative()
+    {
+        var scriptContext = new ScriptContext();
+        fixed (fxScriptContext* context = &scriptContext.m_extContext)
+        {
+            scriptContext.SetResult("previous", context);
+        }
+
+        Assert.Equal("previous", scriptContext.GetResult<string>());
+
+        scriptContext.Reset();
+
+        Assert.Null(scriptContext.GetResult<string>());
+        Assert.Equal(0ul, scriptContext.GetResultPrimitive<ulong>());
+    }
+
+    [Fact]
     public unsafe void SetResult_Null_WritesNullPointer()
     {
         var guarded = new GuardedContext { Guard = GuardValue };
