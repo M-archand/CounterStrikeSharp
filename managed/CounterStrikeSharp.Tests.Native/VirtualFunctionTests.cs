@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -136,6 +137,34 @@ public class VirtualFunctionTests
 
         // One scan takes about 40 ms, so 100 scans take about 4 s.
         Assert.True(stopwatch.ElapsedMilliseconds < 1000, $"100 searches took {stopwatch.ElapsedMilliseconds} ms");
+    }
+
+    [Fact]
+    public void FindSignature_FunctionStartIsOverwritten_ReturnsTheSameAddress()
+    {
+        // Writes through /proc/self/mem, which Windows does not have.
+        if (OperatingSystem.IsWindows()) return;
+
+        var signature = GameData.GetSignature("CCSPlayerController_SwitchTeam");
+        var address = NativeAPI.FindSignature(Addresses.ServerPath, signature);
+        Assert.NotEqual(IntPtr.Zero, address);
+
+        using var memory = File.OpenHandle("/proc/self/mem", FileMode.Open, FileAccess.Write, FileShare.ReadWrite);
+        var original = Marshal.ReadByte(address);
+
+        try
+        {
+            // Like a detour of another addon: only the copy from disk still matches.
+            RandomAccess.Write(memory, [0xE9], address);
+            Assert.Equal(0xE9, Marshal.ReadByte(address));
+
+            // The extra wildcard avoids the cached address.
+            Assert.Equal(address, NativeAPI.FindSignature(Addresses.ServerPath, signature + " ?"));
+        }
+        finally
+        {
+            RandomAccess.Write(memory, [original], address);
+        }
     }
 
     [Fact]

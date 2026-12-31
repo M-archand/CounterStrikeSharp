@@ -346,7 +346,7 @@ CModule::CModule(std::string_view path, dl_phdr_info* info)
 
         if (should_read_from_disk)
         {
-            if (auto bytes = GetOriginalBytes(disk_data, address - m_baseAddress, size))
+            if (auto bytes = GetOriginalBytes(disk_data, info->dlpi_phdr[i].p_offset, size))
             {
                 CSSHARP_CORE_INFO("Copying bytes from disk for {}", m_pszPath);
                 segment.bytes = bytes.value();
@@ -532,7 +532,7 @@ CModule::GetOriginalBytes(const std::vector<std::uint8_t>& disk_data, std::uintp
         }
         return std::nullopt;
 #else
-        // on linux you can just read from rva
+        // on linux the caller passes p_offset, which is already the position in the file
         return reinterpret_cast<std::uintptr_t>(data + address);
 #endif
     };
