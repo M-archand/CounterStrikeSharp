@@ -160,6 +160,12 @@ jobs:
           /p:InformationalVersion=${{ needs.setup.outputs.gitversion_informationalversion }} \
           managed/CounterStrikeSharp.API
 
+          dotnet pack -c Release \
+          /p:Version=${{ needs.setup.outputs.gitversion_semver }} \
+          /p:AssemblyVersion=${{ needs.setup.outputs.gitversion_assemblySemver }} \
+          /p:InformationalVersion=${{ needs.setup.outputs.gitversion_informationalversion }} \
+          managed/CounterStrikeSharp.API
+
       - uses: actions/upload-artifact@v7
         with:
           name: counterstrikesharp-api-${{ needs.setup.outputs.gitversion_semver }}
@@ -247,3 +253,30 @@ jobs:
             counterstrikesharp-with-runtime-windows-${{ needs.setup.outputs.gitversion_semver }}.zip
             counterstrikesharp-linux-${{ needs.setup.outputs.gitversion_semver }}.zip
             counterstrikesharp-with-runtime-linux-${{ needs.setup.outputs.gitversion_semver }}.zip
+
+  # A separate workflow on "release" would never run: GITHUB_TOKEN creates the release, and its events start no workflows.
+  publish_nuget:
+    permissions:
+      id-token: write
+    needs: ["setup", "publish"]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "10.0.x"
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: counterstrikesharp-api-${{ needs.setup.outputs.gitversion_semver }}
+          path: build/api
+
+      - name: NuGet login
+        id: login
+        uses: NuGet/login@v1
+        with:
+          user: Marchand
+
+      - name: Push NuGet package
+        env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: dotnet nuget push "build/api/CounterStrikeSharp.API.Redux.${{ needs.setup.outputs.gitversion_semver }}.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
