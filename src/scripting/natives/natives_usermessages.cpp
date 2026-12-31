@@ -727,12 +727,31 @@ static void UserMessageSetRecipients(ScriptContext& scriptContext)
     auto message = scriptContext.GetArgument<UserMessage*>(0);
     auto recipientMask = scriptContext.GetArgument<uint64>(1);
 
+    if (message == nullptr)
+    {
+        scriptContext.ThrowNativeError("Invalid message");
+        return;
+    }
+
+    if (message->GetRecipientMask() == nullptr)
+    {
+        // The managed constructor writes back the 0 that it read, and that must not fail.
+        if (recipientMask != 0) scriptContext.ThrowNativeError("This message has no recipient list to change");
+        return;
+    }
+
     *message->GetRecipientMask() = recipientMask;
 }
 
 static void UserMessageSend(ScriptContext& scriptContext)
 {
     auto message = scriptContext.GetArgument<UserMessage*>(0);
+
+    if (message == nullptr)
+    {
+        scriptContext.ThrowNativeError("Invalid message");
+        return;
+    }
 
     CRecipientFilter filter{};
 

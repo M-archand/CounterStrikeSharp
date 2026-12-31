@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
@@ -320,6 +321,32 @@ public class UserMessageTests
             NativeAPI.UnhookUsermessage(id, remover, HookMode.Pre);
             NativeAPI.UnhookUsermessage(id, removed, HookMode.Pre);
             NativeAPI.UnhookUsermessage(id, last, HookMode.Pre);
+        }
+    }
+
+    [Fact]
+    public void NullMessage_Throws()
+    {
+        Assert.Throws<NativeException>(() => NativeAPI.UsermessageSetrecipients(null!, 1));
+        Assert.Throws<NativeException>(() => NativeAPI.UsermessageSend(null!));
+    }
+
+    [Fact]
+    public void MessageWithoutRecipientMask_RejectsNewRecipients()
+    {
+        // The engine can post a message without a recipient mask. Zeroed memory looks the same to the natives.
+        var memory = GCHandle.Alloc(new byte[256], GCHandleType.Pinned);
+        try
+        {
+            var message = new UserMessage(memory.AddrOfPinnedObject());
+            GC.SuppressFinalize(message);
+
+            Assert.Empty(message.Recipients);
+            Assert.Throws<NativeException>(() => NativeAPI.UsermessageSetrecipients(message, 1));
+        }
+        finally
+        {
+            memory.Free();
         }
     }
 
