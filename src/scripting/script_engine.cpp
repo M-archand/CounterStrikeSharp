@@ -114,7 +114,15 @@ void ScriptEngine::InvokeNative(counterstrikesharp::fxNativeContext& context)
     {
         counterstrikesharp::ScriptContextRaw scriptContext(context);
 
-        (*nativeHandler)(scriptContext);
+        // A C++ exception that reaches the managed caller ends the process.
+        try
+        {
+            (*nativeHandler)(scriptContext);
+        }
+        catch (const std::exception& exception)
+        {
+            scriptContext.ThrowNativeError("%s", exception.what());
+        }
     }
     else
     {

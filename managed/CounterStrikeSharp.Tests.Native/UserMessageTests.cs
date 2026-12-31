@@ -350,6 +350,32 @@ public class UserMessageTests
         }
     }
 
+    [Fact]
+    public void CppExceptionInNative_ThrowsNativeException()
+    {
+        var message = CreateTextMessage("css_text");
+
+        // A negative size throws std::length_error with every compiler.
+        Assert.Throws<NativeException>(() => NativeAPI.PbAddbytes(message, "param", message.Handle, -1));
+        Assert.Equal(1, message.GetRepeatedFieldCount("param"));
+        Assert.Equal("css_text", message.ReadString("param", 0));
+    }
+
+    [Fact]
+    public void NullStringInNative_ThrowsNativeException()
+    {
+        // std::string(nullptr) throws only on Linux. On Windows it reads the null pointer.
+        if (OperatingSystem.IsWindows()) return;
+
+        var message = CreateTextMessage("css_text");
+        Assert.Throws<NativeException>(() => UserMessage.FromPartialName(null!));
+        Assert.Throws<NativeException>(() => message.AddString("param", null!));
+        Assert.Throws<NativeException>(() => message.SetString("param", null!, 0));
+        Assert.Throws<NativeException>(() => message.SetInt(null!, 1));
+        Assert.Throws<NativeException>(() => Server.ExecuteCommand(null!));
+        Assert.Equal("css_text", message.ReadString("param", 0));
+    }
+
     private static UserMessage CreateTextMessage(string text)
     {
         var message = UserMessage.FromPartialName("TextMsg");
