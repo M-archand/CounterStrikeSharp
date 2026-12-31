@@ -128,4 +128,27 @@ public class GameTests
         await InitializeAsync();
         pawn.Controller.Value.SetPawn(pawn.Controller.Value.As<CCSPlayerController>().PlayerPawn.Value);
     }
+
+    // Without the check in the native, the first call crashes the server.
+    [Fact]
+    public async Task PrintToConsole_WithoutNetChannel_DoesNothing()
+    {
+        await InitializeAsync();
+        await Server.NextWorldUpdateAsync(() =>
+        {
+            AssertTestPlayer(player, pawn);
+            Assert.True(player.IsBot);
+
+            foreach (var bot in Utilities.GetPlayers().Where(p => p.IsBot)) bot.PrintToConsole("bot");
+
+            // Includes the empty slots and the indices next to the valid range.
+            var taken = Utilities.GetPlayers().Select(p => (int)p.Index).ToHashSet();
+            for (var index = -1; index <= 66; index++)
+            {
+                if (!taken.Contains(index)) NativeAPI.PrintToConsole(index, "empty slot\n");
+            }
+
+            Assert.Throws<NativeException>(() => NativeAPI.PrintToConsole((int)player.Index, null!));
+        });
+    }
 }

@@ -461,7 +461,18 @@ void PrintToConsole(ScriptContext& scriptContext)
     auto index = scriptContext.GetArgument<int>(0);
     auto message = scriptContext.GetArgument<const char*>(1);
 
-    globals::engine->ClientPrintf(CPlayerSlot{ index - 1 }, message);
+    if (!message)
+    {
+        scriptContext.ThrowNativeError("Message must not be null.");
+        return;
+    }
+
+    CPlayerSlot slot(index - 1);
+
+    // ClientPrintf crashes without a net channel. A bot, an empty slot and an invalid slot have none.
+    if (!globals::engine->GetPlayerNetInfo(slot)) return;
+
+    globals::engine->ClientPrintf(slot, message);
 }
 
 CEntityIdentity* GetFirstActiveEntity(ScriptContext& script_context)
