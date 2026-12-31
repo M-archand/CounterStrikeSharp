@@ -1,4 +1,8 @@
 using System.Collections.Generic;
+using System.IO;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using System.Runtime.Loader;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
 using CounterStrikeSharp.API.Modules.Cvars;
@@ -528,7 +532,7 @@ public class RealConVarTests : IDisposable
         var owned = Create(1, 0, 100);
         var unrelated = Create(2, 0, 100);
         var name = owned.Name;
-        using var plugin = new ConVarTestPlugin();
+        using var plugin = LoadPlugin(NewName());
         var holder = new InstanceConVars(owned);
         if (registerAllAttributes)
             plugin.RegisterAllAttributes(holder);
@@ -549,7 +553,7 @@ public class RealConVarTests : IDisposable
     {
         var owned = Create(1, 0, 100);
         var name = owned.Name;
-        using var plugin = new ConVarTestPlugin();
+        using var plugin = LoadPlugin(NewName());
         StaticConVars.Value = owned;
         try
         {
@@ -564,6 +568,117 @@ public class RealConVarTests : IDisposable
         }
     }
 
+    [Fact]
+    public void PluginDisposalDeletesEveryConVarThatThePluginCreated()
+    {
+        var unrelated = Create(2, 0, 100);
+        var prefix = NewName();
+        var names = PluginConVarNames(prefix);
+
+        try
+        {
+            // The second plugin creates the same names again, like a reload.
+            for (var load = 0; load < 2; load++)
+            {
+                using var plugin = LoadPlugin(prefix);
+                plugin.RegisterAllAttributes(plugin);
+                plugin.Load(load > 0);
+                foreach (var name in names)
+                {
+                    var conVar = ConVar<int>.Find(name);
+                    Assert.NotNull(conVar);
+                    Assert.Equal(1, conVar.Value);
+                    conVar.Value = 5;
+                }
+
+                plugin.Dispose();
+                Assert.All(names, name => Assert.Null(ConVar<int>.Find(name)));
+            }
+
+            Assert.Equal(2, unrelated.Value);
+        }
+        finally
+        {
+            foreach (var name in names) ConVar<int>.Find(name)?.Delete();
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PluginDisposalKeepsNewConVarsWithTheNamesOfDeletedOnes(bool createWithNativeApi)
+    {
+        var prefix = NewName();
+        using var plugin = LoadPlugin(prefix);
+        plugin.RegisterAllAttributes(plugin);
+        plugin.Load(false);
+
+        var replacements = new List<ConVar<int>>();
+        foreach (var name in PluginConVarNames(prefix))
+        {
+            ConVar<int>.Find(name)!.Delete();
+            // The API does not know the creator of a ConVar from NativeAPI.
+            replacements.Add(createWithNativeApi
+                ? new ConVar<int>(NativeAPI.CreateConvar(name, (short)ConVarType.Int32, "Replacement", 0, false, false, 2, 2, 2))
+                : new ConVar<int>(name, "Replacement", 2));
+        }
+        _created.AddRange(replacements);
+
+        plugin.Dispose();
+        Assert.All(replacements, conVar => Assert.Equal(2, conVar.Value));
+    }
+
+    [Fact]
+    public void DisposedPluginWithConVarsLeavesMemory()
+    {
+        var context = LoadAndUnloadPlugin();
+
+        for (var attempt = 0; attempt < 10 && context.IsAlive; attempt++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        }
+
+        Assert.False(context.IsAlive, "A ConVar must not keep an unloaded plugin in memory");
+    }
+
+    // Not inlined, so that no local of the test keeps the load context alive.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference LoadAndUnloadPlugin()
+    {
+        var prefix = NewName();
+        var plugin = LoadPlugin(prefix);
+        plugin.RegisterAllAttributes(plugin);
+        plugin.Load(false);
+        // The API does not notice this delete, so only the cleanup can forget the ConVar.
+        NativeAPI.DeleteConvar(ConVar<int>.Find(PluginConVarNames(prefix)[^1])!.AccessIndex);
+        plugin.Dispose();
+
+        var context = AssemblyLoadContext.GetLoadContext(plugin.GetType().Assembly)!;
+        context.Unload();
+        return new WeakReference(context);
+    }
+
+    // All plugins of this assembly share one load context, so a second copy stands for another plugin.
+    private static BasePlugin LoadPlugin(string prefix)
+    {
+        // The running copy was loaded from memory and has no Location.
+        using var dll = new MemoryStream(File.ReadAllBytes(NativeTestsPlugin.Instance.ModulePath));
+        var type = new PluginLoadContext().LoadFromStream(dll).GetType(typeof(ConVarTestPlugin).FullName!)!;
+        return (BasePlugin)Activator.CreateInstance(type, prefix)!;
+    }
+
+    private static string[] PluginConVarNames(string prefix) =>
+    [
+        $"{prefix}_public", $"{prefix}_private", $"{prefix}_property", $"{prefix}_static", $"{prefix}_load", $"{prefix}_local"
+    ];
+
+    private sealed class PluginLoadContext() : AssemblyLoadContext(isCollectible: true)
+    {
+        protected override Assembly Load(AssemblyName name) =>
+            GetLoadContext(typeof(PluginLoadContext).Assembly)!.LoadFromAssemblyName(name);
+    }
+
     private sealed class InstanceConVars(ConVar<int> value)
     {
         public readonly ConVar<int> Value = value;
@@ -575,9 +690,26 @@ public class RealConVarTests : IDisposable
         public static ConVar<int> Value = null!;
     }
 
-    private sealed class ConVarTestPlugin : BasePlugin
+    private sealed class ConVarTestPlugin(string prefix) : BasePlugin
     {
+        private static ConVar<int>? _static;
+
+        public readonly ConVar<int> Public = New($"{prefix}_public");
+        public ConVar<int>? AssignedInLoad;
+        private readonly ConVar<int> _private = New($"{prefix}_private");
+
+        private ConVar<int> Property { get; } = New($"{prefix}_property");
+
         public override string ModuleName => "ConVar ownership test";
         public override string ModuleVersion => "1.0.0";
+
+        public override void Load(bool hotReload)
+        {
+            _static = New($"{prefix}_static");
+            AssignedInLoad = New($"{prefix}_load");
+            New($"{prefix}_local");
+        }
+
+        private static ConVar<int> New(string name) => new(name, "ConVar of a test plugin", 1);
     }
 }

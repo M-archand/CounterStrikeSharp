@@ -574,6 +574,8 @@ namespace CounterStrikeSharp.API.Core
             }
         }
 
+        /// <summary>Makes the unload also delete the ConVars in the public fields of <paramref name="type"/>.</summary>
+        /// <remarks>Only needed for ConVars that a shared library created. The plugin deletes its own ConVars anyway.</remarks>
         public void RegisterConVars(Type type, object instance = null)
         {
             var convars = type
@@ -598,6 +600,7 @@ namespace CounterStrikeSharp.API.Core
             RegisterFakeConVars(instance.GetType(), instance);
         }
 
+        /// <inheritdoc cref="RegisterConVars(Type, object)"/>
         public void RegisterConVars(object instance) {
             RegisterConVars(instance.GetType(), instance);
         }
@@ -727,9 +730,11 @@ namespace CounterStrikeSharp.API.Core
             {
                 CallbackRegistry.RunIsolated(() =>
                 {
-                    if (convar.IsValid) convar.Delete();
+                    if (convar.IsTracked && convar.IsValid) convar.Delete();
                 });
             }
+
+            CallbackRegistry.RunIsolated(() => ConVarBase.DeleteAll(AssemblyLoadContext.GetLoadContext(GetType().Assembly)));
 
             foreach (var definition in CommandDefinitions)
             {

@@ -1,4 +1,7 @@
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.Loader;
+using CounterStrikeSharp.API.Core;
 using CounterStrikeSharp.API.Modules.Utils;
 
 namespace CounterStrikeSharp.API.Modules.Cvars;
@@ -7,10 +10,16 @@ public class ConVarBase : IEquatable<ConVarBase>
 {
     internal const ushort InvalidAccessIndex = ushort.MaxValue;
 
+    // Existing ConVars by access index. A deleted ConVar must not keep its load context in memory.
+    private static readonly Dictionary<ushort, (ConVarBase ConVar, AssemblyLoadContext? Context)> _createdConVars = new();
+
     private readonly ushort _identityAccessIndex;
 
     public ushort AccessIndex { get; protected set; }
     internal bool Owned { get; set; }
+
+    // False after a delete through another object, also when a new ConVar has the same access index.
+    internal bool IsTracked => _createdConVars.TryGetValue(AccessIndex, out var created) && ReferenceEquals(created.ConVar, this);
 
     public ConVarBase(ushort accessIndex)
     {
@@ -66,7 +75,43 @@ public class ConVarBase : IEquatable<ConVarBase>
             throw new InvalidOperationException("Cannot delete a ConVar that has not been created or found.");
 
         NativeAPI.DeleteConvar(AccessIndex);
+        _createdConVars.Remove(AccessIndex);
         AccessIndex = InvalidAccessIndex;
+    }
+
+    internal void TrackCreation()
+    {
+        _createdConVars[AccessIndex] = (this, FindCallerContext());
+    }
+
+    /// <summary>Deletes every ConVar that was created by code of <paramref name="context"/>.</summary>
+    internal static void DeleteAll(AssemblyLoadContext? context)
+    {
+        foreach (var (accessIndex, created) in _createdConVars.ToArray())
+        {
+            if (created.Context != context) continue;
+
+            CallbackRegistry.RunIsolated(() =>
+            {
+                if (created.ConVar.IsValid) created.ConVar.Delete();
+            });
+            _createdConVars.Remove(accessIndex);
+        }
+    }
+
+    // The nearest caller outside .NET and the API owns the ConVar, also when it is a shared library.
+    private static AssemblyLoadContext? FindCallerContext()
+    {
+        var apiContext = AssemblyLoadContext.GetLoadContext(typeof(ConVarBase).Assembly);
+        foreach (var frame in new StackTrace().GetFrames())
+        {
+            if (frame.GetMethod()?.Module.Assembly is not { } assembly) continue;
+
+            var context = AssemblyLoadContext.GetLoadContext(assembly);
+            if (context != null && context != AssemblyLoadContext.Default && context != apiContext) return context;
+        }
+
+        return null;
     }
 
     public bool IsValid => NativeAPI.IsConvarValid(AccessIndex);
@@ -100,6 +145,7 @@ public class ConVar<T> : ConVarBase, IEquatable<ConVar<T>>
     {
     }
 
+    /// <inheritdoc cref="ConVar{T}(ConVarCreationOptions{T})"/>
     public ConVar(string name, string description, T defaultValue, ConVarFlags flags = ConVarFlags.FCVAR_NONE)
         : this(new ConVarCreationOptions<T>
         {
@@ -134,9 +180,12 @@ public class ConVar<T> : ConVarBase, IEquatable<ConVar<T>>
         };
     }
 
+    /// <summary>Creates a ConVar that belongs to the calling plugin, which deletes it on unload.</summary>
+    /// <remarks>A reload creates it with its default value, so set a changed value again in <see cref="BasePlugin.Load"/>.</remarks>
     public ConVar(ConVarCreationOptions<T> options) : base(Create(options))
     {
         Owned = true;
+        TrackCreation();
     }
 
     private static ushort Create(ConVarCreationOptions<T> options)
@@ -304,6 +353,8 @@ public class ConVar<T> : ConVarBase, IEquatable<ConVar<T>>
         }
     }
 
+    /// <summary>Finds an existing ConVar, or returns null.</summary>
+    /// <remarks>After a reload of the plugin that owns the ConVar, call this again and set a changed value again.</remarks>
     public static ConVar<T>? Find(string name)
     {
         var accessIndex = NativeAPI.GetConvarAccessIndexByName(name);
