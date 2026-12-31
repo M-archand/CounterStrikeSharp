@@ -84,6 +84,31 @@ namespace NativeTestsPlugin
             _ = RunTests(smokeRunId: runId);
         }
 
+        [ConsoleCommand("css_player_test", "Guides a real player through tests in chat and exports a JSON report.")]
+        public void OnCommandPlayerTest(CCSPlayerController? player, CommandInfo command)
+        {
+            _ = RunPlayerTests(player);
+        }
+
+        private async Task RunPlayerTests(CCSPlayerController? player)
+        {
+            if (_running)
+            {
+                PlayerTests.PrintResult("ABORTED", "another test run is in progress.");
+                return;
+            }
+
+            _running = true;
+            try
+            {
+                await new PlayerTests(this).RunAsync(player);
+            }
+            finally
+            {
+                _running = false;
+            }
+        }
+
         public async Task RunTests(string? filter = null, string? smokeRunId = null)
         {
             if (_running)
