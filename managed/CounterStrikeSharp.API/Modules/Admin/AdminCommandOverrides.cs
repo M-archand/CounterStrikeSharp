@@ -168,7 +168,6 @@ namespace CounterStrikeSharp.API.Modules.Admin
             CommandOverrides.TryGetValue(commandName, out var overrideDef);
             if (overrideDef == null) return;
 
-            overrideDef.Flags?.Clear();
             overrideDef.Enabled = state;
             CommandOverrides[commandName] = overrideDef;
         }

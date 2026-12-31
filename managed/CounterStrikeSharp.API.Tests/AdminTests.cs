@@ -116,4 +116,18 @@ public class AdminTests
         Assert.True(AdminManager.CommandIsOverriden("runtime_command_b"));
         Assert.False(AdminManager.GetPermissionOverrides("runtime_command_b").Any());
     }
+
+    [Fact]
+    public void ShouldKeepFlagsWhenCommandOverrideStateChanges()
+    {
+        AdminManager.AddPermissionOverride("runtime_command_c", "@runtime/override");
+
+        AdminManager.SetCommandOverideState("runtime_command_c", false);
+        Assert.False(AdminManager.CommandIsOverriden("runtime_command_c"));
+        Assert.Equal("@runtime/override", AdminManager.GetPermissionOverrides("runtime_command_c").Single());
+
+        AdminManager.SetCommandOverideState("runtime_command_c", true);
+        Assert.True(AdminManager.CommandIsOverriden("runtime_command_c"));
+        Assert.Equal("@runtime/override", AdminManager.GetPermissionOverrides("runtime_command_c").Single());
+    }
 }
