@@ -146,37 +146,45 @@ public class CommandManager : ICommandManager
                 }
 
                 // Do not execute if we shouldn't be calling this command.
-                var helperAttribute = methodInfo?.GetCustomAttribute<CommandHelperAttribute>();
-                if (helperAttribute != null)
+                // Technically the command itself counts as the first argument, 
+                // but we'll just ignore that for this check.
+                var rejection = GetRejection(command, caller is { IsValid: true }, info.ArgByIndex(0), info.ArgCount - 1);
+                if (rejection != null)
                 {
-                    switch (helperAttribute.WhoCanExcecute)
-                    {
-                        case CommandUsage.CLIENT_AND_SERVER: break; // Allow command through.
-                        case CommandUsage.CLIENT_ONLY:
-                            if (caller == null || !caller.IsValid) { info.ReplyToCommand("[CSS] This command can only be executed by clients."); return; }
-                            break;
-                        case CommandUsage.SERVER_ONLY:
-                            if (caller != null && caller.IsValid) { info.ReplyToCommand("[CSS] This command can only be executed by the server."); return; }
-                            break;
-                        default: throw new ArgumentException("Unrecognised CommandUsage value passed in CommandHelperAttribute.");
-                    }
-
-                    // Technically the command itself counts as the first argument, 
-                    // but we'll just ignore that for this check.
-                    if (helperAttribute.MinArgs != 0 && info.ArgCount - 1 < helperAttribute.MinArgs)
-                    {
-                        // Remove the "css_" from the beginning of the command name if it's present.
-                        // Most of the time, users will be calling commands from chat.
-                        var commandCalled = info.ArgByIndex(0);
-                        var properCommandName = (commandCalled.StartsWith("css_")) ? commandCalled.Replace("css_", "") : commandCalled;
-
-                        info.ReplyToCommand($"[CSS] Expected usage: \"!{properCommandName} {helperAttribute.Usage}\".");
-                        return;
-                    }
+                    info.ReplyToCommand(rejection);
+                    return;
                 }
 
                 command.Callback?.Invoke(caller, info);
             }
         }
+    }
+
+    // Returns the reply for a caller that may not run the command, or null. The definition and the attribute must both allow it.
+    internal static string? GetRejection(CommandDefinition command, bool isClient, string commandCalled, int argCount)
+    {
+        var helperAttribute = command.Callback?.GetMethodInfo().GetCustomAttribute<CommandHelperAttribute>();
+        foreach (var usage in new[] { command.ExecutableBy, helperAttribute?.WhoCanExcecute ?? CommandUsage.CLIENT_AND_SERVER })
+        {
+            switch (usage)
+            {
+                case CommandUsage.CLIENT_AND_SERVER: break; // Allow command through.
+                case CommandUsage.CLIENT_ONLY:
+                    if (!isClient) return "[CSS] This command can only be executed by clients.";
+                    break;
+                case CommandUsage.SERVER_ONLY:
+                    if (isClient) return "[CSS] This command can only be executed by the server.";
+                    break;
+                default: throw new ArgumentException($"Unrecognised CommandUsage value {usage} for command {command.Name}.");
+            }
+        }
+
+        if (argCount >= Math.Max(command.MinArgs ?? 0, helperAttribute?.MinArgs ?? 0)) return null;
+
+        // Remove the "css_" from the beginning of the command name if it's present.
+        // Most of the time, users will be calling commands from chat.
+        var properCommandName = commandCalled.StartsWith("css_") ? commandCalled.Replace("css_", "") : commandCalled;
+        var usageHint = string.IsNullOrEmpty(command.UsageHint) ? helperAttribute?.Usage : command.UsageHint;
+        return $"[CSS] Expected usage: \"!{properCommandName} {usageHint}\".";
     }
 }

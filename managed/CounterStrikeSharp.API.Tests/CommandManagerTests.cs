@@ -29,6 +29,55 @@ public class CommandManagerTests
         Assert.Throws<DllNotFoundException>(() => _handleCommand(-1, IntPtr.Zero));
     }
 
+    private const string ClientsOnly = "[CSS] This command can only be executed by clients.";
+    private const string ServerOnly = "[CSS] This command can only be executed by the server.";
+
+    [Theory]
+    [InlineData(CommandUsage.CLIENT_AND_SERVER, true, null)]
+    [InlineData(CommandUsage.CLIENT_AND_SERVER, false, null)]
+    [InlineData(CommandUsage.CLIENT_ONLY, true, null)]
+    [InlineData(CommandUsage.CLIENT_ONLY, false, ClientsOnly)]
+    [InlineData(CommandUsage.SERVER_ONLY, true, ServerOnly)]
+    [InlineData(CommandUsage.SERVER_ONLY, false, null)]
+    public void GetRejection_ExecutableBy_IsEnforcedFromDefinitionAndAttribute(CommandUsage usage, bool isClient, string? expected)
+    {
+        var definition = new CommandDefinition("css_test", "", (_, _) => { }) { ExecutableBy = usage };
+        var attribute = new CommandDefinition("css_test", "", usage switch
+        {
+            CommandUsage.CLIENT_ONLY => [CommandHelper(whoCanExecute: CommandUsage.CLIENT_ONLY)] (_, _) => { },
+            CommandUsage.SERVER_ONLY => [CommandHelper(whoCanExecute: CommandUsage.SERVER_ONLY)] (_, _) => { },
+            _ => [CommandHelper] (_, _) => { },
+        });
+
+        Assert.Equal(expected, CommandManager.GetRejection(definition, isClient, "css_test", 0));
+        Assert.Equal(expected, CommandManager.GetRejection(attribute, isClient, "css_test", 0));
+    }
+
+    [Fact]
+    public void GetRejection_DefinitionAndAttributeDisagree_BothApply()
+    {
+        var command = new CommandDefinition("css_test", "", [CommandHelper(whoCanExecute: CommandUsage.CLIENT_ONLY)] (_, _) => { })
+            { ExecutableBy = CommandUsage.SERVER_ONLY };
+
+        Assert.Equal(ServerOnly, CommandManager.GetRejection(command, true, "css_test", 0));
+        Assert.Equal(ClientsOnly, CommandManager.GetRejection(command, false, "css_test", 0));
+    }
+
+    [Fact]
+    public void GetRejection_MinArgs_TheStricterValueApplies()
+    {
+        var definition = new CommandDefinition("css_test", "", (_, _) => { }) { MinArgs = 1, UsageHint = "[a]" };
+        Assert.Equal("[CSS] Expected usage: \"!test [a]\".", CommandManager.GetRejection(definition, true, "css_test", 0));
+        Assert.Null(CommandManager.GetRejection(definition, true, "css_test", 1));
+
+        var attribute = new CommandDefinition("css_test", "", [CommandHelper(2, "[a] [b]")] (_, _) => { });
+        Assert.Equal("[CSS] Expected usage: \"!test [a] [b]\".", CommandManager.GetRejection(attribute, true, "css_test", 1));
+        Assert.Null(CommandManager.GetRejection(attribute, true, "css_test", 2));
+
+        var both = new CommandDefinition("css_test", "", [CommandHelper(2, "[a] [b]")] (_, _) => { }) { MinArgs = 1 };
+        Assert.Equal("[CSS] Expected usage: \"!test [a] [b]\".", CommandManager.GetRejection(both, true, "css_test", 1));
+    }
+
     [Fact]
     public void RemoveCommand_NotRegistered_DoesNothing()
     {
