@@ -2,6 +2,7 @@ using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
 using CounterStrikeSharp.API.Modules.Events;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using Xunit;
 
@@ -45,14 +46,17 @@ public class GameEventTests
     [Fact]
     public async Task CanRegisterAndDeregisterEventHandlers()
     {
-        int callCount = 0;
+        // The game can add more bots than bot_add asks for, for example while a human is on the server.
+        var joined = new List<string>();
         var callback = FunctionReference.Create((EventPlayerConnect @event) =>
         {
             Assert.NotNull(@event);
             Assert.NotEmpty(@event.Name);
             Assert.True(@event.Bot);
-            callCount++;
+            joined.Add(@event.Name);
         });
+        int witnessCount = 0;
+        var witness = FunctionReference.Create((EventPlayerConnect @event) => { witnessCount++; });
 
         try
         {
@@ -64,21 +68,23 @@ public class GameEventTests
             // Test hooking
             NativeAPI.IssueServerCommand("bot_kick");
             NativeAPI.IssueServerCommand("bot_add");
-            await WaitOneFrame();
-            await WaitOneFrame();
+            await WaitUntilAsync(() => joined.Count > 0, "player_connect of a new bot");
 
-            Assert.Equal(1, callCount);
+            Assert.Equal(joined.Distinct(), joined);
             NativeAPI.UnhookEvent("player_connect", callback, true);
+            var joinedBeforeUnhook = joined.Count;
 
             // Test unhooking
+            NativeAPI.HookEvent("player_connect", witness, true);
             NativeAPI.IssueServerCommand("bot_kick");
             NativeAPI.IssueServerCommand("bot_add");
-            await WaitOneFrame();
-            await WaitOneFrame();
-            Assert.Equal(1, callCount);
+            await WaitUntilAsync(() => witnessCount > 0, "player_connect after the unhook");
+            Assert.Equal(joinedBeforeUnhook, joined.Count);
         }
         finally
         {
+            NativeAPI.UnhookEvent("player_connect", callback, true);
+            NativeAPI.UnhookEvent("player_connect", witness, true);
             NativeAPI.IssueServerCommand("bot_quota 5");
         }
     }

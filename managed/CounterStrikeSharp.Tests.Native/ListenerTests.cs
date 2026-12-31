@@ -13,37 +13,47 @@ public class ListenerTests
     [Fact]
     public async Task CanRegisterAndDeregisterListeners()
     {
-        int callCount = 0;
+        // The game can add more bots than bot_add asks for, for example while a human is on the server.
+        var joined = new List<(int Slot, string Name)>();
         var callback = FunctionReference.Create((int playerSlot, string name, string ipAddress) =>
         {
             Assert.NotNull(ipAddress);
             Assert.NotEmpty(name);
             Assert.Equal("127.0.0.1", ipAddress);
-            callCount++;
+            joined.Add((playerSlot, name));
         });
+        int witnessCount = 0;
+        var witness = FunctionReference.Create((int playerSlot, string name, string ipAddress) => { witnessCount++; });
 
-        NativeAPI.IssueServerCommand("bot_quota 0; bot_quota_mode normal");
-        await WaitOneFrame();
+        try
+        {
+            NativeAPI.IssueServerCommand("bot_quota 0; bot_quota_mode normal");
+            await WaitOneFrame();
 
-        NativeAPI.AddListener("OnClientConnect", callback);
+            NativeAPI.AddListener("OnClientConnect", callback);
 
-        // Test hooking
-        NativeAPI.IssueServerCommand("bot_kick");
-        NativeAPI.IssueServerCommand("bot_add");
-        await WaitOneFrame();
-        await WaitOneFrame();
+            // Test hooking
+            NativeAPI.IssueServerCommand("bot_kick");
+            NativeAPI.IssueServerCommand("bot_add");
+            await WaitUntilAsync(() => joined.Count > 0, "OnClientConnect of a new bot");
 
-        Assert.Equal(1, callCount);
-        NativeAPI.RemoveListener("OnClientConnect", callback);
+            Assert.Equal(joined.Distinct(), joined);
+            NativeAPI.RemoveListener("OnClientConnect", callback);
+            var joinedBeforeRemoval = joined.Count;
 
-        // Test unhooking
-        NativeAPI.IssueServerCommand("bot_kick");
-        NativeAPI.IssueServerCommand("bot_add");
-        await WaitOneFrame();
-        await WaitOneFrame();
-        Assert.Equal(1, callCount);
-
-        NativeAPI.IssueServerCommand("bot_quota 1");
+            // Test unhooking
+            NativeAPI.AddListener("OnClientConnect", witness);
+            NativeAPI.IssueServerCommand("bot_kick");
+            NativeAPI.IssueServerCommand("bot_add");
+            await WaitUntilAsync(() => witnessCount > 0, "OnClientConnect after the removal");
+            Assert.Equal(joinedBeforeRemoval, joined.Count);
+        }
+        finally
+        {
+            NativeAPI.RemoveListener("OnClientConnect", callback);
+            NativeAPI.RemoveListener("OnClientConnect", witness);
+            NativeAPI.IssueServerCommand("bot_quota 1");
+        }
     }
 
     [Fact]
