@@ -18,12 +18,12 @@ public class CallbackErrorLogTests
         var factory = new Mock<ILoggerFactory>();
         factory.Setup(x => x.CreateLogger(It.IsAny<string>())).Returns(_logger.Object);
         _errors = new Application(factory.Object, null!, null!, null!, null!, null!, null!, null!, null!).CallbackErrors;
-        _errors.ReportRepeats(_now);
     }
 
     [Fact]
     public void RepeatedError_IsLoggedOnceThenCounted()
     {
+        _errors.ReportRepeats(_now);
         for (var i = 0; i < 100; i++) Fail(HandlerA);
 
         var (exception, _) = Assert.Single(TakeLogged());
