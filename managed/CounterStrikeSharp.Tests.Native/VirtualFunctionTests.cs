@@ -256,6 +256,19 @@ public class VirtualFunctionTests
         Assert.Equal(IntPtr.Zero, engine.Handle);
     }
 
+    // Can crash the server when the native library is older than this test.
+    [Fact]
+    public void FindVirtualTable_ClassWithoutVTable_ReturnsZero()
+    {
+        // The class names come from the Linux library.
+        if (OperatingSystem.IsWindows()) return;
+
+        var path = Path.Join(Path.GetDirectoryName(Addresses.EnginePath), "libfilesystem_stdio.so");
+
+        Assert.NotEqual(IntPtr.Zero, NativeAPI.FindVirtualTable(path, "CFileSystem_Stdio"));
+        Assert.Equal(IntPtr.Zero, NativeAPI.FindVirtualTable(path, "IMemoryMappedFile"));
+    }
+
     [Fact]
     public void VTable_WithBinaryPath_FindsTable()
     {

@@ -54,7 +54,8 @@ class SignatureIterator
 
     void* FindNext(bool allowWildcard)
     {
-        for (size_t i = 0; i < m_iSize; i++)
+        // m_pCurrent moves after a match, so the end comes from m_pBase.
+        for (size_t i = 0; m_pCurrent + i + m_iSigLength <= m_pBase + m_iSize; i++)
         {
             size_t Matches = 0;
             while (*(m_pCurrent + i + Matches) == m_pSignature[Matches] || (allowWildcard && m_pSignature[Matches] == '\x2A'))
