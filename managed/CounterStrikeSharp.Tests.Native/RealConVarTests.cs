@@ -142,7 +142,6 @@ public class RealConVarTests : IDisposable
     [InlineData(ConVarType.Qangle)]
     public void NativeObjectValuesRoundTrip(ConVarType type)
     {
-        // Supply explicit vector bounds: native creation currently dereferences all three arguments.
         switch (type)
         {
             case ConVarType.Vector2:
@@ -320,6 +319,50 @@ public class RealConVarTests : IDisposable
         Assert.Equal(-4, conVar.Value.X);
         Assert.Equal(5, conVar.Value.Y);
         Assert.Equal(-6, conVar.Value.Z);
+    }
+
+    [Theory]
+    [InlineData(ConVarType.Vector2)]
+    [InlineData(ConVarType.Vector3)]
+    [InlineData(ConVarType.Vector4)]
+    [InlineData(ConVarType.Qangle)]
+    public void NullNativeObjectArgumentsThrow(ConVarType type)
+    {
+        var vector = new Vector4D(1, 2, 3, 4);
+        var value = vector.Handle;
+
+        ushort CreateNative(string name, bool hasMin, bool hasMax, IntPtr defaultValue, IntPtr min, IntPtr max) =>
+            NativeAPI.CreateConvar(name, (short)type, "Null argument test", 0, hasMin, hasMax, defaultValue, min, max);
+
+        var rejected = NewName();
+        Assert.Throws<NativeException>(() => CreateNative(rejected, false, false, 0, value, value));
+        Assert.Throws<NativeException>(() => CreateNative(rejected, true, false, value, 0, value));
+        Assert.Throws<NativeException>(() => CreateNative(rejected, false, true, value, value, 0));
+        Assert.Null(ConVar<int>.Find(rejected));
+
+        // A bound that is not used can be null.
+        var conVar = new ConVarBase(CreateNative(NewName(), false, false, value, 0, 0));
+        _created.Add(conVar);
+        var before = conVar.ValueAsString;
+        Assert.Throws<NativeException>(() => NativeAPI.SetConvarValue(conVar.AccessIndex, IntPtr.Zero));
+        Assert.Equal(before, conVar.ValueAsString);
+        GC.KeepAlive(vector);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    public void MissingNameIsRejected(string? name)
+    {
+        Assert.Throws<NativeException>(() => new ConVar<int>(name!, "No name", 1));
+    }
+
+    [Fact]
+    public void ReplicateConVarRejectsNullStrings()
+    {
+        Assert.Throws<NativeException>(() => NativeAPI.ReplicateConvar(0, null!, "0"));
+        Assert.Throws<NativeException>(() => NativeAPI.ReplicateConvar(0, "sv_cheats", null!));
+        NativeAPI.ReplicateConvar(0, "sv_cheats", "0");
     }
 
     [Fact]

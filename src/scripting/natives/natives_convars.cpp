@@ -495,6 +495,18 @@ static void GetConvarValueAddress(ScriptContext& script_context)
     script_context.SetResult(cvar.GetConVarData()->ValueOrDefault(server));
 }
 
+template <typename T> static void SetVectorConvarValue(ScriptContext& script_context, ConVarRefAbstract& cvar, CSplitScreenSlot slot)
+{
+    auto value = script_context.GetArgument<T*>(1);
+    if (!value)
+    {
+        script_context.ThrowNativeError("Convar value must not be null.");
+        return;
+    }
+
+    cvar.SetAs<T>(*value, slot);
+}
+
 static void SetConvarValue(ScriptContext& script_context)
 {
     auto convarAccessIndex = script_context.GetArgument<uint16>(0);
@@ -567,22 +579,22 @@ static void SetConvarValue(ScriptContext& script_context)
         }
         case EConVarType_Vector2:
         {
-            cvar.SetAs<Vector2D>(*script_context.GetArgument<Vector2D*>(1), server);
+            SetVectorConvarValue<Vector2D>(script_context, cvar, server);
             break;
         }
         case EConVarType_Vector3:
         {
-            cvar.SetAs<Vector>(*script_context.GetArgument<Vector*>(1), server);
+            SetVectorConvarValue<Vector>(script_context, cvar, server);
             break;
         }
         case EConVarType_Vector4:
         {
-            cvar.SetAs<Vector4D>(*script_context.GetArgument<Vector4D*>(1), server);
+            SetVectorConvarValue<Vector4D>(script_context, cvar, server);
             break;
         }
         case EConVarType_Qangle:
         {
-            cvar.SetAs<QAngle>(*script_context.GetArgument<QAngle*>(1), server);
+            SetVectorConvarValue<QAngle>(script_context, cvar, server);
             break;
         }
         default:
@@ -598,10 +610,18 @@ static void SetConvarValue(ScriptContext& script_context)
     createdConVarPtr = (void*)createdConVar;                                                                                  \
     createdConVarAccessIndex = createdConVar->GetAccessIndex();
 
-#define CREATE_CVAR_PTR(type)                                                                                                     \
-    auto createdConVar = new CConVar<type>(name, flags, helpText, *script_context.GetArgument<type*>(6), hasMin,                  \
-                                           *script_context.GetArgument<type*>(7), hasMax, *script_context.GetArgument<type*>(8)); \
-    createdConVarPtr = (void*)createdConVar;                                                                                      \
+#define CREATE_CVAR_PTR(type)                                                                                                        \
+    auto defaultValue = script_context.GetArgument<type*>(6);                                                                        \
+    auto minValue = script_context.GetArgument<type*>(7);                                                                            \
+    auto maxValue = script_context.GetArgument<type*>(8);                                                                            \
+    if (!defaultValue || (hasMin && !minValue) || (hasMax && !maxValue))                                                             \
+    {                                                                                                                                \
+        script_context.ThrowNativeError("Convar default value and bounds must not be null.");                                        \
+        return;                                                                                                                      \
+    }                                                                                                                                \
+    auto createdConVar = new CConVar<type>(name, flags, helpText, *defaultValue, hasMin, hasMin ? *minValue : *defaultValue, hasMax, \
+                                           hasMax ? *maxValue : *defaultValue);                                                      \
+    createdConVarPtr = (void*)createdConVar;                                                                                         \
     createdConVarAccessIndex = createdConVar->GetAccessIndex();
 
 static void CreateConVar(ScriptContext& script_context)
@@ -612,6 +632,13 @@ static void CreateConVar(ScriptContext& script_context)
     auto flags = script_context.GetArgument<uint64_t>(3);
     auto hasMin = script_context.GetArgument<bool>(4);
     auto hasMax = script_context.GetArgument<bool>(5);
+
+    // The engine ends the server when it cannot register a ConVar.
+    if (!name || !*name)
+    {
+        script_context.ThrowNativeError("Convar name must not be empty.");
+        return;
+    }
 
     ConVarRefAbstract cvar(name);
     if (cvar.IsValidRef())

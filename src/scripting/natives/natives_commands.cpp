@@ -210,7 +210,19 @@ void ReplicateConVar(ScriptContext& script_context)
     auto name = script_context.GetArgument<const char*>(1);
     auto value = script_context.GetArgument<const char*>(2);
 
+    if (!name || !value)
+    {
+        script_context.ThrowNativeError("Convar name and value must not be null.");
+        return;
+    }
+
     NetMessageInfo_t* pNetMsg = globals::networkMessages->FindNetworkMessagePartial("SetConVar");
+    if (!pNetMsg)
+    {
+        script_context.ThrowNativeError("Could not find the SetConVar network message.");
+        return;
+    }
+
     auto msg = pNetMsg->AllocateMessage()->ToPB<CNETMsg_SetConVar>();
 
     CMsg_CVars_CVar* cvarMsg = msg->mutable_convars()->add_cvars();
