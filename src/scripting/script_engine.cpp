@@ -127,7 +127,10 @@ void ScriptEngine::InvokeNative(counterstrikesharp::fxNativeContext& context)
     else
     {
         CSSHARP_CORE_WARN("Native Handler was requested but not found: {0:x}", context.nativeIdentifier);
-        assert(false);
+
+        // Without an error, the managed caller reads the result of the previous native.
+        counterstrikesharp::ScriptContextRaw scriptContext(context);
+        scriptContext.ThrowNativeError("Native handler was not found: 0x%llX", static_cast<unsigned long long>(context.nativeIdentifier));
     }
 }
 
