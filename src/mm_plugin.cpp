@@ -195,16 +195,16 @@ bool CounterStrikeSharpMMPlugin::Load(PluginId id, ISmmAPI* ismm, char* error, s
 
         CSSHARP_CORE_INFO("Initialized GameSystem.");
 
+        // Used by Metamod Console Commands. Must run before .NET starts, because plugins create ConVars while they load.
+        g_pCVar = globals::cvars;
+        ConVar_Register(FCVAR_RELEASE | FCVAR_CLIENT_CAN_EXECUTE | FCVAR_GAMEDLL);
+
         if (!globals::dotnetManager.Initialize())
         {
             CSSHARP_CORE_ERROR("Failed to initialize .NET runtime");
         }
 
         CSSHARP_CORE_INFO("Hooks added.");
-
-        // Used by Metamod Console Commands
-        g_pCVar = globals::cvars;
-        ConVar_Register(FCVAR_RELEASE | FCVAR_CLIENT_CAN_EXECUTE | FCVAR_GAMEDLL);
 
         guard.succeeded = true;
         return true;

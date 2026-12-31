@@ -14,7 +14,33 @@ namespace NativeTestsPlugin;
 // These tests create only uniquely named test ConVars, never modifying server-owned settings.
 public class RealConVarTests : IDisposable
 {
+    private static Exception? _createErrorOnLoad;
+    private static (int Value, string Description)? _numberOnLoad;
+    private static (string Value, string Description)? _textOnLoad;
+
     private readonly List<ConVarBase> _created = new();
+
+    // Covers a cold server start only. Can abort the server when the native library is older than this test.
+    internal static void CreateConVarsOnLoad()
+    {
+        _createErrorOnLoad = Record.Exception(() =>
+        {
+            var number = new ConVar<int>(NewName(), "Number created during Load", 42);
+            var text = new ConVar<string>(NewName(), "Text created during Load", "initial");
+
+            // Read now: tests that dispose a plugin of this assembly delete these ConVars.
+            _numberOnLoad = (ConVar<int>.Find(number.Name)!.Value, number.Description);
+            _textOnLoad = (ConVar<string>.Find(text.Name)!.Value, text.Description);
+        });
+    }
+
+    [Fact]
+    public void ConVarsCreatedDuringLoad_Work()
+    {
+        Assert.Null(_createErrorOnLoad);
+        Assert.Equal((42, "Number created during Load"), _numberOnLoad);
+        Assert.Equal(("initial", "Text created during Load"), _textOnLoad);
+    }
 
     private static string NewName() => $"css_itest_cvar_{Guid.NewGuid():N}";
 

@@ -53,6 +53,7 @@ namespace NativeTestsPlugin
             EntitySystemTests.LookUpEntitiesOnLoad();
             GameRulesTests.AskOnLoad();
             GameEventTests.HookEventsOnLoad();
+            RealConVarTests.CreateConVarsOnLoad();
             // Loading blocks the game thread, so we use NextFrame to run our tests asynchronously.
             // Uncomment to run the tests on load
             // Server.NextWorldUpdate(() => RunTests());
