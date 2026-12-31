@@ -168,6 +168,47 @@ public class VirtualFunctionTests
     }
 
     [Fact]
+    public void FindSignature_LastBytesOfTheCodeSegment_AreFound()
+    {
+        // Reads ELF headers and writes through /proc/self/mem, which Windows does not have.
+        if (OperatingSystem.IsWindows()) return;
+
+        // The first program header with the type PT_LOAD and the flag PF_X.
+        var file = File.ReadAllBytes(Addresses.ServerPath);
+        var header = (int)BitConverter.ToInt64(file, 32);
+        while (BitConverter.ToInt32(file, header) != 1 || (BitConverter.ToInt32(file, header + 4) & 1) == 0) header += 56;
+
+        var start = (int)(BitConverter.ToInt64(file, header + 8) + BitConverter.ToInt64(file, header + 32)) - 256;
+        var bytes = file.AsSpan(start, 256).ToArray();
+        Assert.Equal(start, file.AsSpan().IndexOf(bytes));
+
+        // KHook does not parse a signature with a space at the end, so this scans the copy from disk.
+        var address = NativeAPI.FindSignature(Addresses.ServerPath, Signature());
+        Assert.NotEqual(IntPtr.Zero, address);
+        var found = new byte[bytes.Length];
+        Marshal.Copy(address, found, 0, found.Length);
+        Assert.Equal(bytes, found);
+
+        // With another padding byte between two functions, only the scan of the live memory finds it.
+        var padding = bytes.AsSpan().IndexOf(new byte[] { 0xCC, 0xCC });
+        Assert.NotEqual(-1, padding);
+        bytes[padding] = 0xCD;
+
+        using var memory = File.OpenHandle("/proc/self/mem", FileMode.Open, FileAccess.Write, FileShare.ReadWrite);
+        try
+        {
+            RandomAccess.Write(memory, [0xCD], address + padding);
+            Assert.Equal(address, NativeAPI.FindSignature(Addresses.ServerPath, Signature()));
+        }
+        finally
+        {
+            RandomAccess.Write(memory, [0xCC], address + padding);
+        }
+
+        string Signature() => string.Concat(bytes.Select(value => $"{value:X2} "));
+    }
+
+    [Fact]
     public void VirtualFunction_SameTypeDifferentVTables_CreatesSeparateFunctions()
     {
         // Two objects, then their vtables with one function each. Nothing calls these functions.

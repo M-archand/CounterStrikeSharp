@@ -597,13 +597,14 @@ void* CModule::FindSignature(const std::vector<int16_t>& sigBytes)
         auto* data = segment.bytes.data();
 
         auto first_byte = sigBytes[0];
+        // The last position where the signature still fits.
         std::uint8_t* end = data + size - sigBytes.size();
 
         for (std::uint8_t* current = data; current <= end; ++current)
         {
-            if (first_byte != -1) current = std::find(current, end, first_byte);
+            if (first_byte != -1) current = std::find(current, end + 1, first_byte);
 
-            if (current == end)
+            if (current > end)
             {
                 break;
             }
@@ -631,13 +632,14 @@ void* CModule::FindSignatureAlternative(const std::vector<int16_t>& sigBytes)
     const auto size = m_size;
 
     auto first_byte = sigBytes[0];
+    // The last position where the signature still fits.
     std::uint8_t* end = data + size - sigBytes.size();
 
     for (std::uint8_t* current = data; current <= end; ++current)
     {
-        if (first_byte != -1) current = std::find(current, end, first_byte);
+        if (first_byte != -1) current = std::find(current, end + 1, first_byte);
 
-        if (current == end)
+        if (current > end)
         {
             break;
         }
