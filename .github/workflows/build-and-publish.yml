@@ -211,7 +211,7 @@ jobs:
 
       - name: Add dotnet runtime
         run: |
-          version=$(sed -n 's/^FROM .*:\([0-9.]*\)$/\1/p' .github/dotnet-runtime/Dockerfile)
+          version=$(sed -n 's/^FROM .*:\([0-9.]*\)$/\1/p' eng/dotnet-runtime/Dockerfile)
 
           mkdir -p build/linux/addons/counterstrikesharp/dotnet
           curl -s -L "https://builds.dotnet.microsoft.com/dotnet/aspnetcore/Runtime/$version/aspnetcore-runtime-$version-linux-x64.tar.gz" \

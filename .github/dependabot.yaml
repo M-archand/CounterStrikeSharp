@@ -19,7 +19,7 @@ updates:
 
   # Watch for new 10.x.x versions of the .NET runtime that the release job bundles
   - package-ecosystem: "docker"
-    directory: "/.github/dotnet-runtime"
+    directory: "/eng/dotnet-runtime" # not under .github/: GitHub refuses docker PRs there
     ignore:
       - dependency-name: "dotnet/aspnet"
         update-types: ["version-update:semver-major"]
