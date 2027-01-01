@@ -734,6 +734,165 @@ public class VirtualFunctionTests
         };
     }
 
+    [Theory]
+    [InlineData(true, false, 2)]
+    [InlineData(true, true, 2)]
+    [InlineData(false, false, 1)]
+    public unsafe void MemoryHook_SetReturnInPreHook_OnlyPostSetReturnReplacesIt(bool postSetsReturn, bool preSetsParam, int expected)
+    {
+        var function = CreateHookableVTable((delegate* unmanaged[Cdecl]<int, int>)&ReturnInt).GetFunctionWithReturn<int, int>(0);
+        int? seen = null;
+        Func<DynamicHook, HookResult> pre = hook =>
+        {
+            hook.SetReturn(1);
+            if (preSetsParam) hook.SetParam(0, 5); // takes the recall path of KHook
+            return HookResult.Continue;
+        };
+        Func<DynamicHook, HookResult> post = hook =>
+        {
+            seen = hook.GetReturn<int>();
+            if (postSetsReturn) hook.SetReturn(2);
+            return HookResult.Continue;
+        };
+        _targetCalls = 0;
+        int result;
+
+        try
+        {
+            function.Hook(pre, HookMode.Pre);
+            function.Hook(post, HookMode.Post);
+            result = function.Invoke(0);
+        }
+        finally
+        {
+            function.Unhook(pre, HookMode.Pre);
+            function.Unhook(post, HookMode.Post);
+        }
+
+        Assert.Equal(1, seen);
+        Assert.Equal(expected, result);
+        Assert.Equal(1, _targetCalls);
+    }
+
+    // Functions with different types on one address are separate hooks. Post hooks run oldest first, pre hooks newest first.
+    [Theory]
+    [InlineData(HookMode.Post, HookResult.Continue, "first:-7 later:1")]
+    [InlineData(HookMode.Post, HookResult.Handled, "first:-7 later:1")]
+    [InlineData(HookMode.Post, HookResult.Stop, "first:-7 later:1")]
+    [InlineData(HookMode.Pre, HookResult.Continue, "later:0 first:0")]
+    public unsafe void MemoryHook_TwoFunctionsOnOneAddress_SetReturnOfTheLaterOneWins(HookMode mode, HookResult firstResult,
+        string expectedHandlers)
+    {
+        var vtable = CreateHookableVTable((delegate* unmanaged[Cdecl]<int, int>)&ReturnInt);
+        var first = vtable.GetFunctionWithReturn<uint, int>(0);
+        var later = vtable.GetFunctionWithReturn<int, int>(0);
+        List<string> handlers = [];
+        var firstHandler = Handler("first", 1, firstResult);
+        var laterHandler = Handler("later", 2, HookResult.Continue);
+        _targetCalls = 0;
+        int result;
+
+        try
+        {
+            first.Hook(firstHandler, mode);
+            later.Hook(laterHandler, mode);
+            result = later.Invoke(0);
+        }
+        finally
+        {
+            first.Unhook(firstHandler, mode);
+            later.Unhook(laterHandler, mode);
+        }
+
+        Assert.Equal(expectedHandlers, string.Join(' ', handlers));
+        Assert.Equal(2, result);
+        Assert.Equal(1, _targetCalls);
+
+        Func<DynamicHook, HookResult> Handler(string name, int value, HookResult handlerResult) => hook =>
+        {
+            handlers.Add($"{name}:{hook.GetReturn<int>()}");
+            hook.SetReturn(value);
+            return handlerResult;
+        };
+    }
+
+    [Fact]
+    public unsafe void MemoryHook_BoolAndLongFunctionOnOneAddress_KeepsAllBytesOfTheLong()
+    {
+        var vtable = CreateHookableVTable((delegate* unmanaged[Cdecl]<int, long>)&ReturnLong);
+        var small = vtable.GetFunctionWithReturn<int, bool>(0);
+        var large = vtable.GetFunctionWithReturn<int, long>(0);
+        long? seen = null;
+        Func<DynamicHook, HookResult> smallHandler = hook =>
+        {
+            hook.SetReturn(true);
+            return HookResult.Continue;
+        };
+        Func<DynamicHook, HookResult> largeHandler = hook =>
+        {
+            seen = hook.GetReturn<long>();
+            hook.SetReturn(long.MinValue + 1);
+            return HookResult.Continue;
+        };
+        long result;
+
+        try
+        {
+            small.Hook(smallHandler, HookMode.Post);
+            large.Hook(largeHandler, HookMode.Post);
+            result = large.Invoke(0);
+        }
+        finally
+        {
+            small.Unhook(smallHandler, HookMode.Post);
+            large.Unhook(largeHandler, HookMode.Post);
+        }
+
+        Assert.Equal(1, seen);
+        Assert.Equal(long.MinValue + 1, result);
+    }
+
+    // A void function has no value to store, so its post hook must not change the result of the other function.
+    [Theory]
+    [InlineData(HookMode.Post, -7)]
+    [InlineData(HookMode.Pre, 0)]
+    public unsafe void MemoryHook_HandledInPostHookOfVoidFunction_KeepsSetReturnOfOtherFunction(HookMode mode, int expectedSeen)
+    {
+        var vtable = CreateHookableVTable((delegate* unmanaged[Cdecl]<int, int>)&ReturnInt);
+        var voidFunction = vtable.GetFunctionVoid<int>(0);
+        var function = vtable.GetFunctionWithReturn<int, int>(0);
+        var voidCalls = 0;
+        int? seen = null;
+        Func<DynamicHook, HookResult> voidHandler = _ =>
+        {
+            voidCalls++;
+            return HookResult.Handled;
+        };
+        Func<DynamicHook, HookResult> handler = hook =>
+        {
+            seen = hook.GetReturn<int>();
+            hook.SetReturn(2);
+            return HookResult.Continue;
+        };
+        int result;
+
+        try
+        {
+            voidFunction.Hook(voidHandler, HookMode.Post);
+            function.Hook(handler, mode);
+            result = function.Invoke(0);
+        }
+        finally
+        {
+            voidFunction.Unhook(voidHandler, HookMode.Post);
+            function.Unhook(handler, mode);
+        }
+
+        Assert.Equal(1, voidCalls);
+        Assert.Equal(expectedSeen, seen);
+        Assert.Equal(2, result);
+    }
+
     // The last float and the last double use the stack, also on Linux, where 8 of them fit into registers.
     private static object[] MixedArguments(int offset) =>
     [

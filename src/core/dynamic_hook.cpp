@@ -112,13 +112,11 @@ void* Save(DataType_t type, const DCValue& value, KHook::Action action, bool ori
             if (recall) return KHook::DoRecall(action, nullptr, 0, nullptr, nullptr);
             KHook::SaveReturnValue(action, nullptr, 0, nullptr, nullptr, original);
             return nullptr;
-#define SAVE(E, T, F, N, D) \
-    case DATA_TYPE_##E:     \
-        return SaveValue<T>(value.F, action, original, recall);
-            CSSHARP_SCALAR_DATA_TYPES(SAVE)
-#undef SAVE
         default:
-            throw std::invalid_argument("Unsupported dynamic return type");
+            // Always 8 bytes, because another hook on this address can read or replace the value with a larger type.
+            std::uint64_t bits = 0;
+            std::memcpy(&bits, &value, TypeSize(type));
+            return SaveValue(bits, action, original, recall);
     }
 }
 } // namespace
@@ -214,6 +212,8 @@ struct DynamicHook::State
                 if (state.returnType != DATA_TYPE_VOID && value) std::memcpy(&frame.result, value, TypeSize(state.returnType));
             }
             auto action = state.enabled.load() ? state.handler(cb.phase == Post, frame) : KHook::Action::Ignore;
+            // After the original call only a new return value matters. A higher action would hide the values of later hooks.
+            if (cb.phase == Post) action = KHook::Action::Ignore;
             // A return write is independent of argument writes. Changed arguments
             // must reach subsequent hooks, so resume the chain via Recall.
             if (frame.returnChanged && action == KHook::Action::Ignore) action = KHook::Action::Override;
@@ -222,6 +222,8 @@ struct DynamicHook::State
                 auto* next = Save(state.returnType, frame.result, action, false, true);
                 Call(next, frame);
             }
+            else if (auto* saved = cb.phase == Post && frame.returnChanged ? KHook::GetOverrideValuePtr() : nullptr)
+                std::memcpy(saved, &frame.result, TypeSize(state.returnType)); // KHook keeps the first of two equal actions
             else
                 Save(state.returnType, frame.result, action);
         }
