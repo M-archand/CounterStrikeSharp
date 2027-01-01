@@ -113,6 +113,40 @@ public class VirtualFunctionTests
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void MemoryHook_SetReturnString_KeepsTheTextOfEachCall(bool nested)
+    {
+        // The original function only returns a pointer, so a call that misses the hook does no harm.
+        var function = new MemoryFunctionWithReturn<int, IntPtr>(GameData.GetSignature("LegacyGameEventListener"));
+        // Equal lengths, so that a string shared by both calls is overwritten and not freed.
+        string[] texts = ["The text of the first call.", "The text of the other call."];
+        var results = new IntPtr[2];
+        Func<DynamicHook, HookResult> handler = hook =>
+        {
+            var call = hook.GetParam<int>(0);
+            hook.SetReturn(texts[call]);
+            if (nested && call == 0) results[1] = function.Invoke(1);
+            return HookResult.Stop;
+        };
+
+        try
+        {
+            function.Hook(handler, HookMode.Pre);
+            results[0] = function.Invoke(0);
+            if (!nested) results[1] = function.Invoke(1);
+
+            Assert.Equal(texts, results.Select(result => Marshal.PtrToStringUTF8(result)));
+            // An equal text is stored only once.
+            Assert.Equal(results[0], function.Invoke(0));
+        }
+        finally
+        {
+            function.Unhook(handler, HookMode.Pre);
+        }
+    }
+
     [Fact]
     public void MemoryFunction_SameSignatureDifferentArguments_CreatesSeparateFunctions()
     {

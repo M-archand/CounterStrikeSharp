@@ -8,6 +8,7 @@
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <unordered_set>
 #include <vector>
 
 struct DCCallVM_;
@@ -66,8 +67,8 @@ enum DataType_t
 class DynamicHookContext
 {
   public:
-    DynamicHookContext(const std::vector<DataType_t>& types, DataType_t returnType, std::string& returnString)
-        : types(types), returnType(returnType), arguments(types.size()), returnString(returnString)
+    DynamicHookContext(const std::vector<DataType_t>& types, DataType_t returnType, std::unordered_set<std::string>& returnStrings)
+        : types(types), returnType(returnType), arguments(types.size()), returnStrings(returnStrings)
     {
     }
 
@@ -80,7 +81,7 @@ class DynamicHookContext
     template <class T> T getReturnValue() const { return Read<T>(result); }
     template <class T> void setReturnValue(T value)
     {
-        Store(result, returnType, Own(value, returnString));
+        Store(result, returnType, Own(value, returnStrings));
         returnChanged = true;
     }
 
@@ -93,20 +94,18 @@ class DynamicHookContext
 
   private:
     // Managed strings are freed as soon as the native call returns, so copy them: arguments live
-    // as long as this frame, the return string as long as the hook (until the next SetReturn).
+    // as long as this frame, return values as long as the hook.
     std::deque<std::string> ownedStrings;
-    std::string& returnString;
+    std::unordered_set<std::string>& returnStrings;
 
     template <class T, class Storage> static T Own(T value, Storage&) { return value; }
     static const char* Own(const char* value, std::deque<std::string>& storage)
     {
         return value ? storage.emplace_back(value).c_str() : nullptr;
     }
-    static const char* Own(const char* value, std::string& storage)
+    static const char* Own(const char* value, std::unordered_set<std::string>& storage)
     {
-        if (!value) return nullptr;
-        storage = value;
-        return storage.c_str();
+        return value ? storage.insert(value).first->c_str() : nullptr;
     }
 
     template <class T> static T Read(const DCValue& value)

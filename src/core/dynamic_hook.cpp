@@ -140,7 +140,7 @@ struct DynamicHook::State
     std::vector<DataType_t> types;
     DataType_t returnType;
     Handler handler;
-    std::string returnString; // SetReturn<string> storage, valid until the next SetReturn on this hook
+    std::unordered_set<std::string> returnStrings; // SetReturn<string> texts, never erased: nobody knows when the caller has read them
     KHook::HookID_t id = KHook::INVALID_HOOK;
     std::array<Callback, 4> callbacks;
     std::atomic<bool> enabled{ true };
@@ -184,7 +184,7 @@ struct DynamicHook::State
             KHook::DestroyReturnValue();
             return Signature(state.returnType);
         }
-        DynamicHookContext frame(state.types, state.returnType, state.returnString);
+        DynamicHookContext frame(state.types, state.returnType, state.returnStrings);
         for (size_t i = 0; i < state.types.size(); ++i)
         {
             switch (state.types[i])
