@@ -155,4 +155,42 @@ public class ScriptContextTests
     {
         Assert.Throws<NativeException>(() => new ScriptContext().GetArgument<ulong>(index));
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Push_NullString_ClearsTheOldValueOfTheSlot(bool pushString)
+    {
+        var scriptContext = new ScriptContext();
+        scriptContext.PushPrimitive(GuardValue);
+        scriptContext.Reset();
+        Assert.Equal(GuardValue, scriptContext.GetArgument<ulong>(0));
+
+        if (pushString) scriptContext.PushString(null!);
+        else scriptContext.Push(null!);
+
+        Assert.Equal(0ul, scriptContext.GetArgument<ulong>(0));
+        Assert.Null(scriptContext.GetArgument<string>(0));
+    }
+
+    [Theory]
+    [InlineData(long.MinValue + 1)]
+    [InlineData(-5000000000L)]
+    [InlineData(0x1122334455667788L)]
+    [InlineData(ulong.MaxValue - 1)]
+    public unsafe void PushAndSetResult_64BitValue_KeepsAllBits<T>(T value) where T : unmanaged
+    {
+        var scriptContext = new ScriptContext();
+        scriptContext.Push(value);
+        scriptContext.PushPrimitive(value);
+        fixed (fxScriptContext* context = &scriptContext.m_extContext)
+        {
+            scriptContext.SetResult(value, context);
+        }
+
+        Assert.Equal(value, scriptContext.GetArgument<T>(0));
+        Assert.Equal(value, scriptContext.GetArgument<T>(1));
+        Assert.Equal(value, scriptContext.GetResult<T>());
+        Assert.Equal(value, scriptContext.GetResultPrimitive<T>());
+    }
 }

@@ -459,6 +459,40 @@ public class VirtualFunctionTests
         Assert.Equal(4, NativeAPI.ExecuteVirtualFunction<int>(supported, false, [3, 4]));
     }
 
+    private static object[] _receivedArguments = [];
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static long StoreArgumentsAndReturnTheEighth(long first, ulong second, double third, long fourth, ulong fifth,
+        long sixth, ulong seventh, long eighth, ulong ninth)
+    {
+        _receivedArguments = [first, second, third, fourth, fifth, sixth, seventh, eighth, ninth];
+        return eighth;
+    }
+
+    [Fact]
+    public unsafe void ExecuteVirtualFunction_64BitValues_KeepAllBits()
+    {
+        delegate* unmanaged[Cdecl]<long, ulong, double, long, ulong, long, ulong, long, ulong, long> target = &StoreArgumentsAndReturnTheEighth;
+        var vtable = (IntPtr)(&target);
+        // The last integers do not fit into registers, so they use the stack.
+        object[] arguments =
+        [
+            long.MinValue + 1, ulong.MaxValue - 1, 0.25, 0x1122334455667788L, 0x8877665544332211UL, 5000000000L,
+            0xAABBCCDD00112233UL, -5000000000L, 0x8000000000000001UL
+        ];
+        var types = arguments.Select(argument => (object)argument.GetType().ToValidDataType()).ToArray();
+        var signed = NativeAPI.CreateVirtualFunctionFromVTable(vtable, 0, types.Length, (int)typeof(long).ToValidDataType(), types);
+        var unsigned = NativeAPI.CreateVirtualFunctionFromVTable(vtable, 0, types.Length, (int)typeof(ulong).ToValidDataType(), types);
+
+        _receivedArguments = [];
+        Assert.Equal(-5000000000L, NativeAPI.ExecuteVirtualFunction<long>(signed, false, arguments));
+        Assert.Equal(arguments, _receivedArguments);
+
+        _receivedArguments = [];
+        Assert.Equal(unchecked((ulong)-5000000000L), NativeAPI.ExecuteVirtualFunction<ulong>(unsigned, false, arguments));
+        Assert.Equal(arguments, _receivedArguments);
+    }
+
     [Fact]
     public async Task MemoryHook_PluginDispose_RemovesTheHooksAndReleasesTheHandlers()
     {
