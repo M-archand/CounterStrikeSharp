@@ -135,7 +135,7 @@ static void IssueClientCommand(ScriptContext& script_context)
     auto slot = script_context.GetArgument<int>(0);
     auto command = script_context.GetArgument<const char*>(1);
 
-    globals::engine->ClientCommand(CPlayerSlot(slot), command);
+    globals::engine->ClientCommand(CPlayerSlot(slot), "%s", command);
 }
 
 static void IssueClientCommandFromServer(ScriptContext& script_context)

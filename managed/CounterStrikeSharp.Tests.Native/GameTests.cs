@@ -151,4 +151,12 @@ public class GameTests
             Assert.Throws<NativeException>(() => NativeAPI.PrintToConsole((int)player.Index, null!));
         });
     }
+
+    // Aborts the server when the native library is older than this test.
+    [Fact]
+    public async Task ExecuteClientCommand_FormatSpecifiers_AreNotExpanded()
+    {
+        await InitializeAsync();
+        player.ExecuteClientCommand("echo " + string.Concat(Enumerable.Repeat("%s", 60)));
+    }
 }
