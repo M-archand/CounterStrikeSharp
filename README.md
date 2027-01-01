@@ -1,24 +1,48 @@
 <div align=right>Table of Contents ↗️</div>
 
-<h1 align=center><code>CounterStrikeSharp</code></h1>
+<h1 align=center><code>CounterStrikeSharp-Redux</code></h1>
 
 <div align=center>
-    <a href=https://github.com/roflmuffin/CounterStrikeSharp/releases><img src=https://img.shields.io/github/v/release/roflmuffin/CounterStrikeSharp?style=flat-square&label=latest></a>
-    <a href=https://github.com/roflmuffin/CounterStrikeSharp/releases><img src=https://img.shields.io/github/release-date/roflmuffin/CounterStrikeSharp?style=flat-square&label=last%20release></a>
-  <a href=https://github.com/roflmuffin/CounterStrikeSharp/releases><img src=https://img.shields.io/github/downloads/roflmuffin/CounterStrikeSharp/total.svg?style=flat-square alt=downloads></a>
+    <a href=https://github.com/M-archand/CounterStrikeSharp/releases><img src=https://img.shields.io/github/v/release/M-archand/CounterStrikeSharp?style=flat-square&label=latest></a>
+    <a href=https://github.com/M-archand/CounterStrikeSharp/releases><img src=https://img.shields.io/github/release-date/M-archand/CounterStrikeSharp?style=flat-square&label=last%20release></a>
+  <a href=https://github.com/M-archand/CounterStrikeSharp/releases><img src=https://img.shields.io/github/downloads/M-archand/CounterStrikeSharp/total.svg?style=flat-square alt=downloads></a>
+  <a href=https://www.nuget.org/packages/CounterStrikeSharp.API.Redux><img src=https://img.shields.io/nuget/v/CounterStrikeSharp.API.Redux?style=flat-square&label=nuget alt="NuGet package"></a>
   <a href=https://discord.gg/eAZU3guKWU><img src=https://img.shields.io/discord/1160907911501991946?logo=discord&cacheSeconds=3500&style=flat-square alt="chat on discord"></a>
 </div>
 <br>
 
-CounterStrikeSharp is a server side modding framework for Counter-Strike 2. This project implements a .NET 8 scripting layer on top of a Metamod Source Plugin, allowing developers to create plugins that interact with the game server in a modern language (C#) to facilitate the creation of maintainable and testable code.
+CounterStrikeSharp-Redux is a fork of [CounterStrikeSharp](https://github.com/roflmuffin/CounterStrikeSharp) that focuses on server stability, clean plugin reloads and performance. It is a drop-in replacement for upstream.
 
-[Come and join our Discord](https://discord.gg/eAZU3guKWU)
+## Why use this fork?
+
+- **Fewer server crashes**: many mistakes that stop an upstream server, such as null or invalid native arguments, now raise an error in the plugin instead. More forgiving to plugin developers.
+- **Cleaner plugin unloads and hot reloads**: memory function hooks, timers, ConVars, capabilities and services no longer outlive the plugin that created them.
+- **Less overhead**: signature scans are cached, native calls reuse their call buffer, and the server skips event copies and entity output work that no plugin needs.
+- **Errors you can see**: exceptions in `Server.NextFrame`, `Server.NextWorldUpdate` and `async void` methods are logged instead of being lost or stopping the server.
+- **Safer admin commands**: `css_plugins` requires `@css/root` and only loads plugins from the `plugins` folder. Players cannot run the `css_dump_*` debug commands.
+- **Active maintenance**: I run CS2 servers on this framework myself, so when a game update breaks something, a same-day fix is my priority. Improvements and fixes continue between game updates too.
+
+**No API breakage**: the assembly name, namespaces and plugin API match upstream, so existing plugins work without code changes or a recompile.[^1] The build also fails if a change breaks the API.
+
+To build plugins against this fork, use the [CounterStrikeSharp.API.Redux](https://www.nuget.org/packages/CounterStrikeSharp.API.Redux) NuGet package in place of `CounterStrikeSharp.API`:
+
+```bash
+dotnet add package CounterStrikeSharp.API.Redux
+```
+
+[^1]: The only exception is three public `BasePlugin` fields that the framework uses for its own tracking: `Handlers`, `CommandListeners` and `EntityOutputHooks` have a different key type. Plugins have no normal reason to use them.
+
+## About
+
+CounterStrikeSharp is a server side modding framework for Counter-Strike 2. This project implements a .NET 10 scripting layer on top of a Metamod Source Plugin, allowing developers to create plugins that interact with the game server in a modern language (C#) to facilitate the creation of maintainable and testable code.
+
+[Join the upstream CounterStrikeSharp Discord](https://discord.gg/eAZU3guKWU)
 
 ## Install
 
-Download the latest build from [here](https://github.com/roflmuffin/CounterStrikeSharp/releases). (Download the with runtime version if this is your first time installing).
+Download the latest build from [here](https://github.com/M-archand/CounterStrikeSharp/releases). (Download the with runtime version if this is your first time installing).
 
-Detailed installation instructions can be found in the [docs](https://docs.cssharp.dev/docs/guides/getting-started.html).
+Detailed installation instructions can be found in the [getting started guide](docfx/docs/guides/getting-started.md).
 
 ## What works?
 
@@ -41,16 +65,13 @@ These features are the core of the platform and work pretty well/have a low risk
 
 ## Links
 
-- [Join the Discord](https://discord.gg/eAZU3guKWU): Ask questions, provide suggestions
-- [Read the docs](https://docs.cssharp.dev/): Getting started guide, hello world plugin example
-- [Issue tracker](https://github.com/roflmuffin/CounterStrikeSharp/issues): Raise any issues here
-- [Builds](https://github.com/roflmuffin/CounterStrikeSharp/actions): Download latest unstable dev snapshot
-- [Install Docs](https://docs.cssharp.dev/docs/guides/getting-started.html): Installation instructions
+- [Join the upstream Discord](https://discord.gg/eAZU3guKWU): Ask questions, provide suggestions
+- [Read the upstream docs](https://docs.cssharp.dev/): Plugin guides, hello world plugin example
+- [NuGet package](https://www.nuget.org/packages/CounterStrikeSharp.API.Redux): API package for plugin projects
+- [Changelog](CHANGELOG.md): Changes in each release
+- [Builds](https://github.com/M-archand/CounterStrikeSharp/actions): Download latest unstable dev snapshot
+- [Install Docs](docfx/docs/guides/getting-started.md): Installation instructions
 - [Example Plugin](managed/TestPlugin/TestPlugin.cs): Test plugin with basic functionality
-
-## Examples
-
-You can view the [example Warcraft plugin](examples/WarcraftPlugin) migrated from the previous VSP.NET project to give you an idea of the kind of power this scripting runtime is capable of. This plugin shows how you can hook events, create commands, use third party libraries (SQLite) and do basic entity manipulation.
 
 ### Basic Example with Game Event & Console Commands
 
@@ -103,7 +124,7 @@ Building requires CMake.
 Clone the repository
 
 ```bash
-git clone https://github.com/roflmuffin/counterstrikesharp
+git clone https://github.com/M-archand/CounterStrikeSharp
 ```
 
 Init and update submodules
