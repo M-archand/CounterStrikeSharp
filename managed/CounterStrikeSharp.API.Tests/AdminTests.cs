@@ -130,4 +130,30 @@ public class AdminTests
         Assert.True(AdminManager.CommandIsOverriden("runtime_command_c"));
         Assert.Equal("@runtime/override", AdminManager.GetPermissionOverrides("runtime_command_c").Single());
     }
+
+    [Theory]
+    [InlineData(true, "@css/root", "@css/ban", "@css/kick")]
+    [InlineData(true, "@css/*", "@css/ban", "@other/flag")]
+    [InlineData(true, "@css/root", "#css/admin")]
+    [InlineData(true, "@css/root", "#css/admin", "#nodomain")]
+    [InlineData(true, "@css/ban", "@css/ban", "@css/kick")]
+    [InlineData(true, "@css/chat", "#nodomain")]
+    [InlineData(false, "@css/chat", "@css/ban", "@css/kick")]
+    [InlineData(false, "@css/root", "@other/flag")]
+    [InlineData(false, "@css/root", "@mycss/ban")]
+    [InlineData(false, "@css/root", "#mycss/admin")]
+    [InlineData(false, "@mycss/root", "@css/ban")]
+    [InlineData(false, "@css/root", "css/ban")]
+    [InlineData(false, "@css/root", "xcss/ban")]
+    [InlineData(false, "@css/root", "@css")]
+    [InlineData(false, "@css/root", "")]
+    public void RequiresPermissionsOr_AcceptsAnyPermission(bool expected, string flag, params string[] required)
+    {
+        var adminData = new AdminData { Identity = "", Groups = ["#nodomain"] };
+        adminData.AddFlags([flag]);
+        var attribute = new RequiresPermissionsOr(required);
+
+        Assert.Equal(expected, attribute.HasAnyPermission(adminData));
+        Assert.Equal(required.ToHashSet(), attribute.Permissions);
+    }
 }

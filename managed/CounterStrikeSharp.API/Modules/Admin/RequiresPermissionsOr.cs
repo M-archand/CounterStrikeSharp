@@ -22,20 +22,22 @@ namespace CounterStrikeSharp.API.Modules.Admin
 
             var adminData = AdminManager.GetPlayerAdminData(caller.AuthorizedSteamID);
             if (adminData == null) return false;
-            
-            // Check to see if the caller has a root flag for any of the domains in our permissions.
-            // If they do, remove all of the user flags and groups that belong to the domain
-            // from our permission check.
-            var domains = Permissions.Where(
-                flag => flag.StartsWith(PermissionCharacters.GroupPermissionChar))
-                .Distinct()
-                .Select(domain => domain.Split('/').First()[1..]);
 
-            foreach (var domain in domains)
+            return HasAnyPermission(adminData);
+        }
+
+        // Separate from CanExecuteCommand so that unit tests can call it without a player.
+        internal bool HasAnyPermission(AdminData adminData)
+        {
+            // A root flag accepts every listed flag and group of its domain.
+            foreach (var domain in adminData.GetFlagDomains().Where(adminData.DomainHasRootFlag))
             {
-                if (adminData.DomainHasRootFlag(domain))
+                var userPrefix = $"{PermissionCharacters.UserPermissionChar}{domain}/";
+                var groupPrefix = $"{PermissionCharacters.GroupPermissionChar}{domain}/";
+                if (Permissions.Any(perm => perm.StartsWith(userPrefix, StringComparison.Ordinal)
+                                            || perm.StartsWith(groupPrefix, StringComparison.Ordinal)))
                 {
-                    Permissions.RemoveWhere(flag => flag.Contains(domain + '/'));
+                    return true;
                 }
             }
 
