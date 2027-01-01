@@ -78,6 +78,42 @@ public class VirtualFunctionTests
     }
 
     [Fact]
+    public async Task MemoryHook_InvokeInTheSameFrame_CallsTheHandlers()
+    {
+        var (_, pawn) = await CreateTestPlayerAsync();
+        var model = pawn.CBodyComponent!.SceneNode!.GetSkeletonInstance().ModelState.ModelName;
+        var (preCalls, postCalls) = (0, 0);
+        Func<DynamicHook, HookResult> pre = _ =>
+        {
+            preCalls++;
+            return HookResult.Continue;
+        };
+        Func<DynamicHook, HookResult> post = _ =>
+        {
+            postCalls++;
+            return HookResult.Continue;
+        };
+
+        // Metamod before build 1493 can delay a hook only when an earlier hook already patched the function.
+        for (var round = 1; round <= 10; round++)
+        {
+            try
+            {
+                VirtualFunctions.SetModelFunc.Hook(pre, HookMode.Pre);
+                VirtualFunctions.SetModelFunc.Hook(post, HookMode.Post);
+                VirtualFunctions.SetModelFunc.Invoke(pawn.Handle, model);
+            }
+            finally
+            {
+                VirtualFunctions.SetModelFunc.Unhook(pre, HookMode.Pre);
+                VirtualFunctions.SetModelFunc.Unhook(post, HookMode.Post);
+            }
+
+            Assert.Equal((round, round), (preCalls, postCalls));
+        }
+    }
+
+    [Fact]
     public void MemoryFunction_SameSignatureDifferentArguments_CreatesSeparateFunctions()
     {
 #pragma warning disable CS0618

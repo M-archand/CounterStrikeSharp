@@ -13,8 +13,8 @@ namespace NativeTestsPlugin;
 /// SetParam&lt;string&gt; pushes a managed HGlobal that is freed as soon as the native call returns unless an
 /// outer managed Invoke holds the cleanup lock. Engine-originated hook calls never have that outer Invoke.
 /// The decisive probe reads the argument back inside the pre hook, right after SetParam, so it does not
-/// depend on post-hook or recall semantics. Only engine-originated calls are used: a managed Invoke of the
-/// hooked function does not reach its own hooks (observed 2026-11-08, pre/post hook calls 0/0).
+/// depend on post-hook or recall semantics. Only engine-originated calls are used, because a managed Invoke
+/// would hold the cleanup lock and hide the bug.
 /// </summary>
 public class DynamicHookStringTests
 {

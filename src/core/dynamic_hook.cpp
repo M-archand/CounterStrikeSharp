@@ -252,10 +252,11 @@ DynamicHook::DynamicHook(void* address, const std::vector<DataType_t>& types, Da
     unsigned stackSize = types.size() * 8;
 #endif
     auto& cb = m_state->callbacks;
+    // Not async: with Metamod before build 1493, calls directly after this one would miss the hook.
     m_state->id =
         KHook::SetupHook(address, m_state.get(), reinterpret_cast<void*>(&State::Removed), reinterpret_cast<void*>(cb[State::Pre].closure),
                          reinterpret_cast<void*>(cb[State::Post].closure), reinterpret_cast<void*>(cb[State::Return].closure),
-                         reinterpret_cast<void*>(cb[State::Original].closure), stackSize, true);
+                         reinterpret_cast<void*>(cb[State::Original].closure), stackSize, false);
     if (m_state->id == KHook::INVALID_HOOK) throw std::runtime_error("KHook could not install dynamic hook");
     std::lock_guard lock(State::Mutex());
     State::Live().push_back(m_state);
