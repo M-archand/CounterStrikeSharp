@@ -1,3 +1,16 @@
+## What's Changed in v1.0.385
+* docs: point the README at the fork and list its benefits over upstream ([112b5cb](https://github.com/M-archand/CounterStrikeSharp/commit/112b5cb7e3e15442c987a43079a4eeabc628d5f8))
+* fix(hooks): install memory function hooks at once so that calls in the same frame reach them ([362d433](https://github.com/M-archand/CounterStrikeSharp/commit/362d4337b78000f5c83d96e70845edb479635587))
+* fix(usermessages): keep the recipients of a hooked message unchanged and apply changes to a replaced list ([50fb244](https://github.com/M-archand/CounterStrikeSharp/commit/50fb244dadf75e304716ff40afda227c20174295))
+* test(natives): cover null strings and 64-bit values in native calls ([0cd64b9](https://github.com/M-archand/CounterStrikeSharp/commit/0cd64b964c87cc44a0abfb30c8c680272abeb4db))
+* fix(natives): throw instead of reading or writing past the 32 argument slots of a native call ([a56c1cb](https://github.com/M-archand/CounterStrikeSharp/commit/a56c1cb95880cbf4e6b39d2f99d4b0ade1e7cc6e))
+* fix(entities): give output handlers the real value of the output and send a changed value to its target ([8bcdae5](https://github.com/M-archand/CounterStrikeSharp/commit/8bcdae50dc5c439e0ed3855860cd201a441adfe6))
+* fix(natives): keep the text of CVariant.Set until the map ends instead of storing a freed pointer ([6629699](https://github.com/M-archand/CounterStrikeSharp/commit/6629699ac49493ac82c8f9e68e7fb04cd9da81ed))
+* fix(admin): deny invalid permissions such as `css/ban` instead of ignoring them, and log a warning ([ab65c19](https://github.com/M-archand/CounterStrikeSharp/commit/ab65c194e7e8c177fd9cb26d670548f4cbe88a11))
+* fix(admin): let root admins pass RequiresPermissionsOr ([bd44cce](https://github.com/M-archand/CounterStrikeSharp/commit/bd44cce9f052ec28d71d0cfe74200358a4fa86a3))
+* fix(natives): pass the ExecuteClientCommand text to the engine as an argument instead of a format string ([3418447](https://github.com/M-archand/CounterStrikeSharp/commit/3418447ae74e0e1e5770b9386c6e83d911744c7f))
+* docs: add a README to the NuGet package ([0dea681](https://github.com/M-archand/CounterStrikeSharp/commit/0dea68107c1581e408b1cdcebe305bcc385eac80))
+
 ## What's Changed in v1.0.384
 * ci: check release version against tag, update release actions to v3 ([f1db2ab](https://github.com/M-archand/CounterStrikeSharp/commit/f1db2abbe6d276c5172a083f4bf3b328630fab88))
 * ci: publish CounterStrikeSharp.API.Redux to NuGet on release ([ff9be11](https://github.com/M-archand/CounterStrikeSharp/commit/ff9be114d86314a002ddcfb28d2e8516b3a7dd48))
