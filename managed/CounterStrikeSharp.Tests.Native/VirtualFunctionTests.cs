@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -599,6 +600,211 @@ public class VirtualFunctionTests
         _receivedArguments = [];
         Assert.Equal(unchecked((ulong)-5000000000L), NativeAPI.ExecuteVirtualFunction<ulong>(unsigned, false, arguments));
         Assert.Equal(arguments, _receivedArguments);
+    }
+
+    [DllImport("libc")]
+    private static extern IntPtr mmap(IntPtr address, nuint length, int protection, int flags, int file, nint offset);
+
+    [DllImport("kernel32")]
+    private static extern IntPtr VirtualAlloc(IntPtr address, nuint size, uint type, uint protection);
+
+    // A vtable with one native function that KHook can patch. It only jumps to the target. Never freed, because KHook keeps its address.
+    private static unsafe VTable CreateHookableVTable(void* target)
+    {
+        var page = OperatingSystem.IsWindows() ? VirtualAlloc(0, 4096, 0x3000, 0x40) : mmap(0, 4096, 7, 0x22, -1, 0);
+        Assert.True(page != 0 && page != -1, "No executable memory");
+
+        var code = new Span<byte>((void*)(page + 16), 32);
+        code[..16].Fill(0x90); // nop, room for the detour
+        ((byte[])[0x48, 0xB8]).CopyTo(code[16..]); // mov rax, target
+        BitConverter.TryWriteBytes(code[18..], (long)target);
+        ((byte[])[0xFF, 0xE0]).CopyTo(code[26..]); // jmp rax
+        Marshal.WriteIntPtr(page, page + 16);
+        return new VTable(page);
+    }
+
+    private static T CountCall<T>(T result)
+    {
+        _targetCalls++;
+        return result;
+    }
+
+    private const long OriginalLong = 0x1122334455667788;
+    private static readonly IntPtr OriginalText = Marshal.StringToCoTaskMemUTF8("original");
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static byte ReturnBool(int _) => CountCall((byte)0);
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static int ReturnInt(int _) => CountCall(-7);
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static long ReturnLong(int _) => CountCall(OriginalLong);
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static float ReturnFloat(int _) => CountCall(0.1f);
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static double ReturnDouble(int _) => CountCall(0.1);
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static IntPtr ReturnText(int _) => CountCall(OriginalText);
+
+    [Theory]
+    [InlineData(HookMode.Pre, HookResult.Continue)]
+    [InlineData(HookMode.Pre, HookResult.Handled)]
+    [InlineData(HookMode.Post, HookResult.Continue)]
+    public unsafe void MemoryHook_SetReturn_ReplacesTheResult(HookMode mode, HookResult hookResult)
+    {
+        Check((delegate* unmanaged[Cdecl]<int, byte>)&ReturnBool, false, true);
+        Check((delegate* unmanaged[Cdecl]<int, int>)&ReturnInt, -7, int.MinValue + 1);
+        Check((delegate* unmanaged[Cdecl]<int, long>)&ReturnLong, OriginalLong, long.MinValue + 1);
+        Check((delegate* unmanaged[Cdecl]<int, float>)&ReturnFloat, 0.1f, -0.3f);
+        Check((delegate* unmanaged[Cdecl]<int, double>)&ReturnDouble, 0.1, -0.3);
+        Check((delegate* unmanaged[Cdecl]<int, IntPtr>)&ReturnText, OriginalText, unchecked((IntPtr)0x8877665544332211));
+        Check((delegate* unmanaged[Cdecl]<int, IntPtr>)&ReturnText, "original", "replaced");
+        Check((delegate* unmanaged[Cdecl]<int, IntPtr>)&ReturnText, "original", null);
+
+        void Check<T>(void* target, T original, T replacement)
+        {
+            var function = CreateHookableVTable(target).GetFunctionWithReturn<int, T>(0);
+            List<T> seen = [];
+            Func<DynamicHook, HookResult> handler = hook =>
+            {
+                seen.Add(hook.GetReturn<T>());
+                hook.SetReturn(replacement);
+                seen.Add(hook.GetReturn<T>());
+                return hookResult;
+            };
+            _targetCalls = 0;
+            T result;
+
+            try
+            {
+                function.Hook(handler, mode);
+                result = function.Invoke(0);
+            }
+            finally
+            {
+                function.Unhook(handler, mode);
+            }
+
+            // Only a post hook sees the result of the original function.
+            Assert.Equal([mode == HookMode.Post ? original : default!, replacement], seen);
+            Assert.Equal(replacement, result);
+            Assert.Equal(hookResult == HookResult.Continue ? 1 : 0, _targetCalls);
+        }
+    }
+
+    [Theory]
+    [InlineData(HookResult.Continue, "first later post", 1)]
+    [InlineData(HookResult.Handled, "first later", 0)]
+    [InlineData(HookResult.Stop, "first", 0)]
+    public unsafe void MemoryHook_PreHookResult_DecidesWhatStillRuns(HookResult result, string expectedHandlers, int expectedTargetCalls)
+    {
+        var function = CreateHookableVTable((delegate* unmanaged[Cdecl]<int, int>)&ReturnInt).GetFunctionWithReturn<int, int>(0);
+        List<string> handlers = [];
+        var first = Handler("first", result);
+        // Continue must not undo the result of the first handler.
+        var later = Handler("later", HookResult.Continue);
+        var post = Handler("post", HookResult.Continue);
+        _targetCalls = 0;
+
+        try
+        {
+            function.Hook(first, HookMode.Pre);
+            function.Hook(later, HookMode.Pre);
+            function.Hook(post, HookMode.Post);
+            function.Invoke(0);
+        }
+        finally
+        {
+            function.Unhook(first, HookMode.Pre);
+            function.Unhook(later, HookMode.Pre);
+            function.Unhook(post, HookMode.Post);
+        }
+
+        Assert.Equal(expectedHandlers, string.Join(' ', handlers));
+        Assert.Equal(expectedTargetCalls, _targetCalls);
+
+        Func<DynamicHook, HookResult> Handler(string name, HookResult handlerResult) => _ =>
+        {
+            handlers.Add(name);
+            return handlerResult;
+        };
+    }
+
+    // The last float and the last double use the stack, also on Linux, where 8 of them fit into registers.
+    private static object[] MixedArguments(int offset) =>
+    [
+        offset + 1, offset + 0.1f, offset + 0.2, offset + 0.3f, offset + 0.4, offset + 0.5f, offset + 0.6,
+        offset + 0.7f, offset + 0.8, offset + 0.9f, offset + 1.1, offset + 2
+    ];
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+    private static double StoreMixedArgumentsAndReturnTheLastDouble(int a, float b, double c, float d, double e, float f, double g,
+        float h, double i, float j, double k, int l)
+    {
+        _receivedArguments = [a, b, c, d, e, f, g, h, i, j, k, l];
+        return k;
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public unsafe void MemoryHook_FloatAndDoubleArguments_KeepTheirValues(bool change)
+    {
+        delegate* unmanaged[Cdecl]<int, float, double, float, double, float, double, float, double, float, double, int, double> target =
+            &StoreMixedArgumentsAndReturnTheLastDouble;
+        var arguments = MixedArguments(0);
+        var expected = MixedArguments(change ? 100 : 0);
+        var types = arguments.Select(argument => (object)argument.GetType().ToValidDataType()).ToArray();
+        var function = NativeAPI.CreateVirtualFunctionFromVTable(CreateHookableVTable(target).Handle, 0, types.Length,
+            (int)DataType.DATA_TYPE_DOUBLE, types);
+        object[] preArguments = [], postArguments = [];
+        Func<DynamicHook, HookResult> pre = hook =>
+        {
+            preArguments = Read(hook);
+            for (var i = 0; change && i < expected.Length; i++)
+            {
+                if (expected[i] is float single) hook.SetParam(i, single);
+                else if (expected[i] is double number) hook.SetParam(i, number);
+                else hook.SetParam(i, (int)expected[i]);
+            }
+
+            return HookResult.Continue;
+        };
+        Func<DynamicHook, HookResult> post = hook =>
+        {
+            postArguments = Read(hook);
+            return HookResult.Continue;
+        };
+        _receivedArguments = [];
+        double result;
+
+        try
+        {
+            NativeAPI.HookFunction(function, pre, false);
+            NativeAPI.HookFunction(function, post, true);
+            result = NativeAPI.ExecuteVirtualFunction<double>(function, false, arguments);
+        }
+        finally
+        {
+            NativeAPI.UnhookFunction(function, pre, false);
+            NativeAPI.UnhookFunction(function, post, true);
+        }
+
+        Assert.Equal(arguments, preArguments);
+        Assert.Equal(expected, _receivedArguments);
+        Assert.Equal(expected, postArguments);
+        Assert.Equal(expected[10], result);
+
+        object[] Read(DynamicHook hook) => arguments.Select((argument, index) => argument switch
+        {
+            float => hook.GetParam<float>(index),
+            double => hook.GetParam<double>(index),
+            _ => (object)hook.GetParam<int>(index)
+        }).ToArray();
     }
 
     [Fact]
