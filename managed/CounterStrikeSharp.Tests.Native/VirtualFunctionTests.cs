@@ -147,6 +147,44 @@ public class VirtualFunctionTests
         }
     }
 
+    private sealed class ManyArgumentsFunction(string signature, int count) : BaseMemoryFunction(signature,
+        DataType.DATA_TYPE_POINTER, Enumerable.Repeat(typeof(long).ToValidDataType(), count).ToArray())
+    {
+        public void Invoke(long[] arguments) => InvokeInternal<IntPtr>(false, arguments.Cast<object>().ToArray());
+    }
+
+    [Fact]
+    public void MemoryHook_LaterHookWithMoreArguments_GetsAllArguments()
+    {
+        // The original function only returns a pointer, so a call that misses the hook does no harm.
+        var signature = GameData.GetSignature("LegacyGameEventListener");
+        // 27 is the largest count for a signature, and the last ones always use the stack.
+        var arguments = Enumerable.Range(1, 27).Select(number => number * 0x100000001L).ToArray();
+        var oneArgument = new MemoryFunctionWithReturn<int, IntPtr>(signature);
+        var manyArguments = new ManyArgumentsFunction(signature, arguments.Length);
+        long[] received = [];
+        Func<DynamicHook, HookResult> first = _ => HookResult.Continue;
+        Func<DynamicHook, HookResult> later = hook =>
+        {
+            received = arguments.Select((_, index) => hook.GetParam<long>(index)).ToArray();
+            return HookResult.Stop;
+        };
+
+        try
+        {
+            oneArgument.Hook(first, HookMode.Pre);
+            manyArguments.Hook(later, HookMode.Pre);
+            manyArguments.Invoke(arguments);
+        }
+        finally
+        {
+            manyArguments.Unhook(later, HookMode.Pre);
+            oneArgument.Unhook(first, HookMode.Pre);
+        }
+
+        Assert.Equal(arguments, received);
+    }
+
     [Fact]
     public void MemoryFunction_SameSignatureDifferentArguments_CreatesSeparateFunctions()
     {

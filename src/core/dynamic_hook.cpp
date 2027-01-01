@@ -1,4 +1,5 @@
 #include "dynamic_hook.h"
+#include "scripting/script_engine.h"
 #include <dyncall/dyncallback/dyncall_callback.h>
 #include <array>
 #include <atomic>
@@ -245,12 +246,8 @@ DynamicHook::DynamicHook(void* address, const std::vector<DataType_t>& types, Da
         cb.closure = dcbNewCallback(signature.c_str(), &State::Invoke, &cb);
         if (!cb.closure) throw std::runtime_error("Could not allocate dynamic hook callback");
     }
-#ifdef _WIN32
-    // x64 home space plus stack arguments, all supported types occupy one slot.
-    unsigned stackSize = 32 + (types.size() > 4 ? (types.size() - 4) * 8 : 0);
-#else
-    unsigned stackSize = types.size() * 8;
-#endif
+    // KHook keeps the stack size of the first hook on an address for all later ones, so always pass the largest possible size.
+    constexpr unsigned stackSize = ScriptContext::MaxArguments * ScriptContext::ArgumentSize;
     auto& cb = m_state->callbacks;
     // Not async: with Metamod before build 1493, calls directly after this one would miss the hook.
     m_state->id =
