@@ -149,7 +149,7 @@ public class RecipientFilter : IList<CCSPlayerController>, IMarshalToNative
     public bool Remove(CCSPlayerController item)
     {
         var success = _recipients.Remove(item);
-        CollectionChanged?.Invoke();
+        if (success) CollectionChanged?.Invoke();
         return success;
     }
 

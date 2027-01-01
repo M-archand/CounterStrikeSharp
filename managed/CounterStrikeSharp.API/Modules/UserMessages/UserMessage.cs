@@ -12,8 +12,8 @@ public class UserMessage : NativeObject, IDisposable
 
     public UserMessage(IntPtr pointer) : base(pointer)
     {
-        Recipients = new RecipientFilter(NativeAPI.UsermessageGetrecipients(this));
-        Recipients.CollectionChanged = () => NativeAPI.UsermessageSetrecipients(this, Recipients.GetRecipientMask());
+        // Set the field, because the property writes to the engine and would drop each slot without a controller.
+        _recipients = new RecipientFilter(NativeAPI.UsermessageGetrecipients(this)) { CollectionChanged = WriteRecipients };
     }
 
     /// <summary>
@@ -182,15 +182,20 @@ public class UserMessage : NativeObject, IDisposable
     /// </summary>
     public string DebugString => NativeAPI.PbGetdebugstring(this);
 
+    /// <summary>
+    /// The players who get this message. The setter copies the list, so later changes to the assigned filter have no effect.
+    /// </summary>
     public RecipientFilter Recipients
     {
         get => _recipients;
         set
         {
-            _recipients = value;
-            NativeAPI.UsermessageSetrecipients(this, _recipients.GetRecipientMask());
+            _recipients = new RecipientFilter(value.ToArray()) { CollectionChanged = WriteRecipients };
+            WriteRecipients();
         }
     }
+
+    private void WriteRecipients() => NativeAPI.UsermessageSetrecipients(this, _recipients.GetRecipientMask());
 
     private void ReleaseUnmanagedResources()
     {

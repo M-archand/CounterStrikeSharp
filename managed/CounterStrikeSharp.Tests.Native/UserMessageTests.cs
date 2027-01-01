@@ -1,9 +1,11 @@
 using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
 using CounterStrikeSharp.API.Modules.UserMessages;
+using CounterStrikeSharp.API.Modules.Utils;
 using Xunit;
 
 namespace NativeTestsPlugin;
@@ -332,7 +334,7 @@ public class UserMessageTests
     }
 
     [Fact]
-    public void MessageWithoutRecipientMask_RejectsNewRecipients()
+    public void MessageWithoutRecipientMask_RejectsRecipientChanges()
     {
         // The engine can post a message without a recipient mask. Zeroed memory looks the same to the natives.
         var memory = GCHandle.Alloc(new byte[256], GCHandleType.Pinned);
@@ -343,11 +345,76 @@ public class UserMessageTests
 
             Assert.Empty(message.Recipients);
             Assert.Throws<NativeException>(() => NativeAPI.UsermessageSetrecipients(message, 1));
+            Assert.Throws<NativeException>(() => message.Recipients.Clear());
+            Assert.Throws<NativeException>(() => message.Recipients = new RecipientFilter());
         }
         finally
         {
             memory.Free();
         }
+    }
+
+    [Fact]
+    public void HookedUserMessage_KeepsARecipientWithoutController()
+    {
+        var id = UserMessage.FindIdByName("TextMsg");
+        var player = Utilities.GetPlayers().First();
+        var emptySlot = Enumerable.Range(0, Server.MaxPlayers).Last(slot => Utilities.GetPlayerFromSlot(slot) == null);
+        var mask = 1UL << emptySlot | 1UL << player.Slot;
+        var masks = new List<ulong>();
+
+        using var sent = CreateTextMessage("css_recipients");
+        NativeAPI.UsermessageSetrecipients(sent, mask);
+
+        UserMessage.UserMessageHandler handler = message =>
+        {
+            if (ReadMarker(message) != "css_recipients") return HookResult.Continue;
+            masks.Add(NativeAPI.UsermessageGetrecipients(message));
+            message.Recipients.Remove(null!);
+            masks.Add(NativeAPI.UsermessageGetrecipients(message));
+            message.Recipients.Clear();
+            masks.Add(NativeAPI.UsermessageGetrecipients(message));
+            // No client is in the empty slot, so do not let the engine send the message.
+            return HookResult.Handled;
+        };
+
+        NativeTestsPlugin.Instance.HookUserMessage(id, handler);
+        try
+        {
+            sent.Send();
+        }
+        finally
+        {
+            NativeTestsPlugin.Instance.UnhookUserMessage(id, handler);
+        }
+
+        Assert.Equal(new[] { mask, mask, 0UL }, masks);
+    }
+
+    [Fact]
+    public void ReplacedRecipients_StillUpdateTheMessage()
+    {
+        var player = Utilities.GetPlayers().First();
+        var filter = new RecipientFilter();
+        using var first = UserMessage.FromPartialName("TextMsg");
+        using var second = UserMessage.FromPartialName("TextMsg");
+
+        first.Recipients = filter;
+        second.Recipients = filter;
+        first.Recipients.Add(player);
+        Assert.Equal(1UL << player.Slot, NativeAPI.UsermessageGetrecipients(first));
+
+        // The assigned filter and the other message keep their own list.
+        Assert.Empty(filter);
+        Assert.Equal(0UL, NativeAPI.UsermessageGetrecipients(second));
+        filter.Add(player);
+        Assert.Empty(second.Recipients);
+        Assert.Equal(0UL, NativeAPI.UsermessageGetrecipients(second));
+
+        first.Recipients = first.Recipients;
+        Assert.Equal(player, Assert.Single(first.Recipients));
+        first.Recipients.Clear();
+        Assert.Equal(0UL, NativeAPI.UsermessageGetrecipients(first));
     }
 
     [Fact]
