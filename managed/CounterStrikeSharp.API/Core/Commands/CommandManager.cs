@@ -24,6 +24,19 @@ public class CommandManager : ICommandManager
 
     public void RegisterCommand(CommandDefinition definition)
     {
+        // The constructor of an attribute can throw, and this must not stop the plugin load.
+        try
+        {
+            foreach (var attribute in definition.Callback?.GetMethodInfo().GetCustomAttributes<BaseRequiresPermissions>() ?? [])
+            {
+                PermissionCharacters.LogInvalid(_logger, definition.Name, attribute.Permissions);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to read the permissions of command {Command}.", definition.Name);
+        }
+
         bool isRegistered = true;
         if (!_commandDefinitions.ContainsKey(definition.Name))
         {

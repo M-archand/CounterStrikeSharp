@@ -1,5 +1,8 @@
+using System.Reflection;
 using CounterStrikeSharp.API.Modules.Admin;
 using CounterStrikeSharp.API.Modules.Entities;
+using Microsoft.Extensions.Logging;
+using Moq;
 
 namespace CounterStrikeSharp.API.Tests;
 
@@ -155,5 +158,85 @@ public class AdminTests
 
         Assert.Equal(expected, attribute.HasAnyPermission(adminData));
         Assert.Equal(required.ToHashSet(), attribute.Permissions);
+    }
+
+    [Theory]
+    [InlineData(true, "@css/chat")]
+    [InlineData(true, "@css/root")]
+    [InlineData(true, "@css/chat", "@css/chat")]
+    [InlineData(true, "@css/root", "@css/chat", "@css/ban")]
+    [InlineData(false, "@css/chat", "@css/ban")]
+    [InlineData(false, "@css/chat", "css/ban")]
+    [InlineData(false, "@css/chat", "")]
+    [InlineData(false, "@css/chat", "@")]
+    [InlineData(false, "@css/chat", "@css")]
+    [InlineData(false, "@css/chat", "#css/admin")]
+    [InlineData(false, "@css/chat", "#nodomain")]
+    [InlineData(false, "@css/root", "css/ban")]
+    [InlineData(false, "@css/root", "")]
+    [InlineData(false, "@css/root", "@")]
+    [InlineData(false, "@css/root", "@css")]
+    [InlineData(false, "@css/root", "#css/admin")]
+    [InlineData(false, "@css/root", "#nodomain")]
+    [InlineData(false, "@css/chat", "@css/chat", "css/ban")]
+    [InlineData(false, "@css/root", "css/ban", "@css/ban")]
+    [InlineData(false, "@css/root", "@css/ban", null)]
+    public void PlayerHasPermissions_NeedsEveryEntry(bool expected, string flag, params string[] required)
+    {
+        var steamId = (SteamID)76561197960265801;
+        AdminManager.RemovePlayerAdminData(steamId);
+        AdminManager.AddPlayerPermissions(steamId, flag);
+
+        Assert.Equal(expected, AdminManager.PlayerHasPermissions(steamId, required));
+    }
+
+    [Fact]
+    public void RequiresPermissions_SplitPermissions_KeepsInvalidEntries()
+    {
+        var (user, group) = new RequiresPermissions("@css/ban", "css/ban", "@css", "", null!, "#css/admin", "#nodomain").SplitPermissions();
+
+        Assert.Equal(new[] { "@css/ban", "css/ban", "@css", "", null }, user);
+        Assert.Equal(new[] { "#css/admin", "#nodomain" }, group);
+    }
+
+    internal static string InvalidPermission(string command, string permission) =>
+        $"Command {command} requires the invalid permission \"{permission}\". No admin can have it. Use \"@domain/flag\" or \"#group\".";
+
+    [Fact]
+    public void LoadCommandOverrides_InvalidPermissions_AreLogged()
+    {
+        var logger = new Mock<ILogger>();
+        var loggerField = typeof(AdminManager).GetField("_logger", BindingFlags.NonPublic | BindingFlags.Static)!;
+        var previousLogger = loggerField.GetValue(null);
+        var path = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllText(path, """
+                {
+                  "invalid_override_a": { "flags": ["@css/ban", "css/ban", "#css/admin", ""], "check_type": "all" },
+                  "invalid_override_b": { "flags": null, "check_type": "all" },
+                  "invalid_override_c": null,
+                  "invalid_override_d": { "flags": ["@css", null, "#nodomain"], "check_type": "any" }
+                }
+                """);
+            loggerField.SetValue(null, logger.Object);
+            AdminManager.LoadCommandOverrides(path);
+        }
+        finally
+        {
+            loggerField.SetValue(null, previousLogger);
+            File.Delete(path);
+        }
+
+        Assert.Equal(new[]
+        {
+            InvalidPermission("invalid_override_a", "css/ban"),
+            InvalidPermission("invalid_override_a", ""),
+            InvalidPermission("invalid_override_d", "@css"),
+            InvalidPermission("invalid_override_d", "(null)"),
+        }, logger.Invocations
+            .Where(x => x.Method.Name == nameof(ILogger.Log) && Equals(x.Arguments[0], LogLevel.Warning))
+            .Select(x => x.Arguments[2].ToString()));
+        Assert.True(AdminManager.CommandIsOverriden("invalid_override_d"));
     }
 }

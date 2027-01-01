@@ -1,7 +1,9 @@
 using System.Reflection;
 using CounterStrikeSharp.API.Core.Commands;
 using CounterStrikeSharp.API.Core.Plugin;
+using CounterStrikeSharp.API.Modules.Admin;
 using CounterStrikeSharp.API.Modules.Commands;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 
@@ -76,6 +78,36 @@ public class CommandManagerTests
 
         var both = new CommandDefinition("css_test", "", [CommandHelper(2, "[a] [b]")] (_, _) => { }) { MinArgs = 1 };
         Assert.Equal("[CSS] Expected usage: \"!test [a] [b]\".", CommandManager.GetRejection(both, true, "css_test", 1));
+    }
+
+    [Fact]
+    public void RegisterCommand_InvalidPermissions_AreLogged()
+    {
+        var logger = new Mock<ILogger<CommandManager>>();
+        var command = new CommandDefinition("css_invalid", "",
+            [RequiresPermissions("@css/ban", "css/ban", "#css/admin")] [RequiresPermissionsOr("@css", "#nodomain")] (_, _) => { });
+
+        // The last step of the registration needs the native library, which unit tests do not have.
+        Assert.Throws<DllNotFoundException>(() => new CommandManager(logger.Object).RegisterCommand(command));
+
+        Assert.Equal(new[] { AdminTests.InvalidPermission("css_invalid", "css/ban"), AdminTests.InvalidPermission("css_invalid", "@css") },
+            logger.Invocations
+                .Where(x => x.Method.Name == nameof(ILogger.Log) && Equals(x.Arguments[0], LogLevel.Warning))
+                .Select(x => x.Arguments[2].ToString()));
+    }
+
+    [Fact]
+    public void RegisterCommand_PermissionAttributeThrows_StillRegisters()
+    {
+        var logger = new Mock<ILogger<CommandManager>>();
+        var command = new CommandDefinition("css_throws", "", [RequiresPermissions(null!)] (_, _) => { });
+
+        Assert.Throws<DllNotFoundException>(() => new CommandManager(logger.Object).RegisterCommand(command));
+
+        var warning = Assert.Single(logger.Invocations,
+            x => x.Method.Name == nameof(ILogger.Log) && Equals(x.Arguments[0], LogLevel.Warning));
+        Assert.Equal("Failed to read the permissions of command css_throws.", warning.Arguments[2].ToString());
+        Assert.IsType<ArgumentNullException>(warning.Arguments[3]);
     }
 
     [Fact]

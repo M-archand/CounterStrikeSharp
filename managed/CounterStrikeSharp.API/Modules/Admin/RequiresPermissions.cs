@@ -21,19 +21,26 @@ namespace CounterStrikeSharp.API.Modules.Admin
             }
             if (!base.CanExecuteCommand(caller)) return false;
 
-            var groupPermissions = Permissions.Where(perm => perm.StartsWith(PermissionCharacters.GroupPermissionChar));
-            var userPermissions = Permissions.Where(perm => perm.StartsWith(PermissionCharacters.UserPermissionChar));
+            var (userPermissions, groupPermissions) = SplitPermissions();
 
-            if (!AdminManager.PlayerHasPermissions(caller, userPermissions.ToArray()))
+            if (!AdminManager.PlayerHasPermissions(caller, userPermissions))
             {
                 return false;
             }
-            if (!AdminManager.PlayerInGroup(caller, groupPermissions.ToArray()))
+            if (!AdminManager.PlayerInGroup(caller, groupPermissions))
             {
                 return false;
             }
 
             return true;
+        }
+
+        // Separate from CanExecuteCommand so that unit tests can call it without a player.
+        internal (string[] User, string[] Group) SplitPermissions()
+        {
+            // Invalid entries stay in the user permissions, because PlayerHasPermissions denies them.
+            var permissions = Permissions.ToLookup(PermissionCharacters.IsGroup);
+            return (permissions[false].ToArray(), permissions[true].ToArray());
         }
     }
 }

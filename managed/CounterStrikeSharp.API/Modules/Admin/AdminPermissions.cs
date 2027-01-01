@@ -236,6 +236,8 @@ namespace CounterStrikeSharp.API.Modules.Admin
             if (steamId == null) return false;
             var playerData = GetPlayerAdminData(steamId);
             if (playerData == null) return false;
+            // No player has an invalid flag, not even a root admin.
+            if (!flags.All(PermissionCharacters.IsUserFlag)) return false;
 
             // Check to see that all of the domains in the flags that we're checking are
             // present in our player data.

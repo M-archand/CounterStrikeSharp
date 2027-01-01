@@ -43,6 +43,8 @@ namespace CounterStrikeSharp.API.Modules.Admin
                     {
                         CommandOverrides.Add(command, overrideDef);
                     }
+
+                    PermissionCharacters.LogInvalid(_logger, command, overrideDef?.Flags);
                 }
 
                 Console.WriteLine($"Loaded {CommandOverrides.Count} admin command overrides.");

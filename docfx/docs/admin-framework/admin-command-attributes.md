@@ -49,3 +49,4 @@ public void OnMyGroupCommand(CCSPlayerController? caller, CommandInfo info)
 }
 ```
 
+A permission that is not in the form `@domain/flag` or `#group` counts as one that no player has, and CounterStrikeSharp logs a warning when the command is registered.
