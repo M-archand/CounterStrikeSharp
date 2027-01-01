@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Runtime.InteropServices;
 using CounterStrikeSharp.API.Core;
 
@@ -75,5 +76,83 @@ public class ScriptContextTests
 
         Assert.Equal(GuardValue, guarded.Guard);
         Assert.Equal(IntPtr.Zero, *(IntPtr*)guarded.Context.result);
+    }
+
+    [Theory]
+    [InlineData("object")]
+    [InlineData("primitive")]
+    [InlineData("string")]
+    [InlineData("null string")]
+    public unsafe void Push_MoreThan32Arguments_Throws(string kind)
+    {
+        var scriptContext = new ScriptContext();
+        fixed (fxScriptContext* context = &scriptContext.m_extContext)
+        {
+            var slots = (ulong*)context->functionData;
+            scriptContext.SetResult(GuardValue, context);
+
+            for (var i = 1; i <= 32; i++) Push(i);
+            Assert.Equal(32, context->numArguments);
+            var lastSlot = slots[31];
+
+            Assert.Throws<NativeException>(() => Push(33));
+
+            Assert.Equal(GuardValue, *(ulong*)context->result);
+            Assert.Equal(32, context->numArguments);
+            Assert.Equal(lastSlot, slots[31]);
+
+            scriptContext.Reset();
+            slots[0] = GuardValue;
+            Push(1);
+
+            Assert.NotEqual(GuardValue, slots[0]);
+            Assert.Equal(1, context->numArguments);
+        }
+
+        void Push(int value)
+        {
+            switch (kind)
+            {
+                case "object": scriptContext.Push(value); break;
+                case "primitive": scriptContext.PushPrimitive(value); break;
+                case "string": scriptContext.PushString(value.ToString()); break;
+                default: scriptContext.PushString(null!); break;
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public unsafe void Push_ValueLargerThanASlot_ThrowsAndUsesNoSlot(bool primitive)
+    {
+        var scriptContext = new ScriptContext();
+        var large = new Vector3(1, 2, 3);
+        scriptContext.Push(1);
+
+        Assert.Throws<ArgumentException>(() =>
+        {
+            if (primitive) scriptContext.PushPrimitive(large);
+            else scriptContext.Push(large);
+        });
+
+        fixed (fxScriptContext* context = &scriptContext.m_extContext)
+        {
+            var slots = (ulong*)context->functionData;
+            Assert.Equal(1, context->numArguments);
+            Assert.Equal(0ul, slots[1]);
+            Assert.Equal(0ul, slots[2]);
+
+            scriptContext.Push(2);
+            Assert.Equal(2ul, slots[1]);
+        }
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(32)]
+    public void GetArgument_IndexOutsideTheSlots_Throws(int index)
+    {
+        Assert.Throws<NativeException>(() => new ScriptContext().GetArgument<ulong>(index));
     }
 }

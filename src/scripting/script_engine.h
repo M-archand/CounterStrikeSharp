@@ -104,6 +104,14 @@ class ScriptContext
 
     fxNativeContext* m_native_context;
 
+    static void CheckArgumentIndex(int index)
+    {
+        if (index < 0 || index >= MaxArguments)
+        {
+            throw std::out_of_range("Native argument index is out of range, a native call has 32 argument slots.");
+        }
+    }
+
   public:
     inline ScriptContext() = default;
 
@@ -134,6 +142,8 @@ class ScriptContext
 
     template <typename T> inline const T& GetArgument(int index)
     {
+        CheckArgumentIndex(index);
+
         auto functionData = (uint64_t*)m_argumentBuffer;
 
         return *reinterpret_cast<T*>(&functionData[index]);
@@ -141,6 +151,8 @@ class ScriptContext
 
     template <typename T> inline void SetArgument(int index, const T& value)
     {
+        CheckArgumentIndex(index);
+
         auto functionData = (uint64_t*)m_argumentBuffer;
 
         static_assert(sizeof(T) <= ArgumentSize, "Argument size of T");
@@ -169,6 +181,8 @@ class ScriptContext
 
     template <typename T> inline void Push(const T& value)
     {
+        CheckArgumentIndex(m_numArguments);
+
         auto functionData = (uint64_t*)m_argumentBuffer;
 
         static_assert(sizeof(T) <= ArgumentSize, "Argument size of T");
@@ -185,6 +199,8 @@ class ScriptContext
 
     inline void PushString(const char* value)
     {
+        CheckArgumentIndex(m_numArguments);
+
         auto functionData = (uint64_t*)m_argumentBuffer;
 
         *reinterpret_cast<const char**>(&functionData[m_numArguments]) = value;

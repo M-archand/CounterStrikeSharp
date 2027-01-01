@@ -121,6 +121,46 @@ public class VirtualFunctionTests
     }
 
     [Fact]
+    public void CreateVirtualFunction_MoreTypesThanSlots_Throws()
+    {
+        const int type = (int)DataType.DATA_TYPE_INT;
+        var server = Addresses.ServerPath;
+        var signature = GameData.GetSignature("CCSNavArea_IsValidNavMesh");
+
+        // An object, then its vtable with one function. Nothing calls this function.
+        var memory = Marshal.AllocHGlobal(2 * IntPtr.Size);
+        var vtable = memory + IntPtr.Size;
+
+        try
+        {
+            Marshal.WriteIntPtr(memory, vtable);
+            Marshal.WriteIntPtr(vtable, 0x1000);
+
+            (int LargestCount, Func<int, object[], IntPtr> Create)[] natives =
+            [
+                (28, (count, types) => NativeAPI.CreateVirtualFunction(memory, 0, count, type, types)),
+                (28, (count, types) => NativeAPI.CreateVirtualFunctionFromVTable(vtable, 0, count, type, types)),
+                (27, (count, types) => NativeAPI.CreateVirtualFunctionBySignature(IntPtr.Zero, server, signature, count, type, types)),
+                (27, (count, types) => NativeAPI.CreateVirtualFunctionBySymbol(server, "CCSGameRules", 0, count, type, types)),
+            ];
+
+            foreach (var (largestCount, create) in natives)
+            {
+                var types = Enumerable.Repeat((object)DataType.DATA_TYPE_INT, largestCount).ToArray();
+                Assert.NotEqual(IntPtr.Zero, create(largestCount, types));
+
+                // Without the types, only the native check can throw.
+                var exception = Assert.Throws<NativeException>(() => create(largestCount + 1, []));
+                Assert.StartsWith("Native argument index", exception.Message);
+            }
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(memory);
+        }
+    }
+
+    [Fact]
     public void FindSignature_SameSignatureAgain_DoesNotScanAgain()
     {
         var signature = GameData.GetSignature("CCSNavArea_IsValidNavMesh");
@@ -334,6 +374,22 @@ public class VirtualFunctionTests
         var exception = Assert.Throws<NativeException>(() => NativeAPI.ExecuteVirtualFunction<int>(unsupported, false, [1, 2]));
         Assert.StartsWith("Unsupported", exception.Message);
         Assert.Equal(1, _targetCalls);
+    }
+
+    [Fact]
+    public unsafe void ExecuteVirtualFunction_MoreArgumentsThanSlots_ThrowsWithoutCallingTheFunction()
+    {
+        delegate* unmanaged[Cdecl]<int, int, int> target = &ReturnSecondArgument;
+        var types = Enumerable.Repeat((object)DataType.DATA_TYPE_INT, 28).ToArray();
+        var function = NativeAPI.CreateVirtualFunctionFromVTable((IntPtr)(&target), 0, types.Length, (int)DataType.DATA_TYPE_INT, types);
+        _targetCalls = 0;
+
+        Assert.Equal(2, NativeAPI.ExecuteVirtualFunction<int>(function, false, Arguments(30)));
+        Assert.Throws<NativeException>(() => NativeAPI.ExecuteVirtualFunction<int>(function, false, Arguments(31)));
+        Assert.Equal(1, _targetCalls);
+        Assert.Equal(2, NativeAPI.ExecuteVirtualFunction<int>(function, false, Arguments(30)));
+
+        static object[] Arguments(int count) => Enumerable.Range(1, count).Cast<object>().ToArray();
     }
 
     private static IntPtr _nestedFunction;

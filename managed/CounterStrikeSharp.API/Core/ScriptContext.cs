@@ -60,6 +60,8 @@ namespace CounterStrikeSharp.API.Core
 
     public class ScriptContext
     {
+        private const int MaxArguments = 32;
+
         [ThreadStatic] private static ScriptContext _globalScriptContext;
 
         public static ScriptContext GlobalScriptContext
@@ -206,6 +208,23 @@ namespace CounterStrikeSharp.API.Core
             }
         }
 
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static void CheckArgumentIndex(int index)
+        {
+            if ((uint)index >= MaxArguments)
+            {
+                ThrowIndexOutOfRange(index);
+            }
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void ThrowIndexOutOfRange(int index) =>
+            throw new NativeException($"Argument index {index} is out of range, a native call has {MaxArguments} argument slots.");
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void ThrowValueTooLarge(Type type) =>
+            throw new ArgumentException($"A value of type {type} is larger than a native argument slot (8 bytes).");
+
         [SecurityCritical]
         internal unsafe void Push(fxScriptContext* context, object arg)
         {
@@ -247,11 +266,12 @@ namespace CounterStrikeSharp.API.Core
                 return;
             }
 
-            if (Marshal.SizeOf(arg.GetType()) <= 8)
+            if (Marshal.SizeOf(arg.GetType()) > 8)
             {
-                PushUnsafe(context, arg);
+                ThrowValueTooLarge(arg.GetType());
             }
 
+            PushUnsafe(context, arg);
             context->numArguments++;
         }
 
@@ -291,6 +311,7 @@ namespace CounterStrikeSharp.API.Core
         [SecurityCritical]
         internal unsafe void PushUnsafe(fxScriptContext* cxt, object arg)
         {
+            CheckArgumentIndex(cxt->numArguments);
             *(long*)(&cxt->functionData[8 * cxt->numArguments]) = 0;
             Marshal.StructureToPtr(arg, new IntPtr(cxt->functionData + (8 * cxt->numArguments)), true);
         }
@@ -302,8 +323,14 @@ namespace CounterStrikeSharp.API.Core
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public unsafe void PushPrimitive<T>(T value) where T : unmanaged
         {
+            if (sizeof(T) > 8)
+            {
+                ThrowValueTooLarge(typeof(T));
+            }
+
             fixed (fxScriptContext* cxt = &m_extContext)
             {
+                CheckArgumentIndex(cxt->numArguments);
                 *(long*)(&cxt->functionData[8 * cxt->numArguments]) = 0;
                 *(T*)(&cxt->functionData[8 * cxt->numArguments]) = value;
                 cxt->numArguments++;
@@ -329,6 +356,8 @@ namespace CounterStrikeSharp.API.Core
         [SecurityCritical]
         internal unsafe void PushString(fxScriptContext* cxt, string str)
         {
+            CheckArgumentIndex(cxt->numArguments);
+
             if (str == null)
             {
                 *(IntPtr*)(&cxt->functionData[8 * cxt->numArguments]) = IntPtr.Zero;
@@ -411,6 +440,7 @@ namespace CounterStrikeSharp.API.Core
         [SecurityCritical]
         private unsafe object GetArgumentHelper(fxScriptContext* context, Type type, int index)
         {
+            CheckArgumentIndex(index);
             return GetResult(type, &context->functionData[index * 8]);
         }
 
