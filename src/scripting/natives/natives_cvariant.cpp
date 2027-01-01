@@ -18,11 +18,26 @@
 
 #include <ios>
 #include <sstream>
+#include <string>
+#include <unordered_set>
 
 #include "scripting/autonative.h"
 #include "scripting/script_engine.h"
 
 namespace counterstrikesharp {
+
+// Keeps the texts given to variants, because a variant and the engine store only the pointer.
+class VariantStrings : public GlobalClass
+{
+  public:
+    const char* Keep(const char* value) { return value ? m_strings.emplace(value).first->c_str() : nullptr; }
+    void OnLevelEnd() override { m_strings.clear(); }
+
+  private:
+    std::unordered_set<std::string> m_strings;
+};
+
+static VariantStrings variantStrings;
 
 _fieldtypes GetVariantType(ScriptContext& script_context)
 {
@@ -185,7 +200,7 @@ static void SetVariantString(ScriptContext& script_context)
         return;
     }
 
-    const char* value = script_context.GetArgument<const char*>(1);
+    const char* value = variantStrings.Keep(script_context.GetArgument<const char*>(1));
     if (pVariant->GetType() == _fieldtypes::FIELD_STRING)
     {
         pVariant->Free();
