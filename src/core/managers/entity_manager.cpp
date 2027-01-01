@@ -25,6 +25,7 @@
 #include <vector>
 
 #include <engine2/ivengineserver2.h>
+#include <tier0/globalsymbol.h>
 #include "scripting/callback_manager.h"
 
 namespace counterstrikesharp {
@@ -353,13 +354,94 @@ void EntityManager::Hook_OnTakeDamage_Alive_Post(CBaseEntity* entity, CTakeDamag
     }
 }
 
+enum PulseValueType_t : int32
+{
+    PVAL_BOOL = 0,
+    PVAL_INT = 1,
+    PVAL_FLOAT = 2,
+    PVAL_STRING = 3,
+    PVAL_ENTITY_NAME = 18,
+    PVAL_TYPESAFE_INT = 20,
+};
+
+// The start of CPulseCallContextInfo, which the SDK only declares. This layout was read on Linux.
+struct PulseCallInfo_t
+{
+    uint8 m_Unknown[0x18];
+    CUtlVectorFixed<const PulseValueType_t*, 16> m_Types;
+};
+
+// Returns nullptr when there is no argument, or when the layout does not fit.
+static const PulseValueType_t* GetFirstArgumentType(const CPulseArgumentPack* pArgs)
+{
+    if (!pArgs || !pArgs->m_pInfo) return nullptr;
+
+    const int nCount = pArgs->m_Values.Count();
+    const auto& types = reinterpret_cast<const PulseCallInfo_t*>(pArgs->m_pInfo)->m_Types;
+    return nCount >= 1 && nCount <= 16 && types.Count() == nCount && pArgs->m_Values[0] ? types[0] : nullptr;
+}
+
+// Leaves the value as FIELD_VOID when its type is not in the list.
+static void ReadFirstArgument(const CPulseArgumentPack* pArgs, CVariant& value)
+{
+    const PulseValueType_t* pType = GetFirstArgumentType(pArgs);
+    if (!pType) return;
+
+    const void* pData = pArgs->m_Values[0];
+    switch (*pType)
+    {
+        case PVAL_BOOL:
+            value = *static_cast<const bool*>(pData);
+            break;
+        case PVAL_INT:
+        case PVAL_TYPESAFE_INT:
+            value = *static_cast<const int32*>(pData);
+            break;
+        case PVAL_FLOAT:
+            value = *static_cast<const float32*>(pData);
+            break;
+        case PVAL_STRING:
+        case PVAL_ENTITY_NAME:
+            value = *static_cast<const char* const*>(pData);
+            break;
+    }
+}
+
+// The variant still has the type that ReadFirstArgument gave it, because the natives do not change the type.
+static void WriteFirstArgument(const CPulseArgumentPack* pArgs, const CVariant& value)
+{
+    const PulseValueType_t* pType = GetFirstArgumentType(pArgs);
+    if (!pType) return;
+
+    void* pData = pArgs->m_Values[0];
+    switch (*pType)
+    {
+        case PVAL_BOOL:
+            *static_cast<bool*>(pData) = value;
+            break;
+        case PVAL_INT:
+        case PVAL_TYPESAFE_INT:
+            *static_cast<int32*>(pData) = value;
+            break;
+        case PVAL_FLOAT:
+            *static_cast<float32*>(pData) = value;
+            break;
+        case PVAL_STRING:
+            static_cast<CUtlString*>(pData)->Set(value);
+            break;
+        case PVAL_ENTITY_NAME:
+            *static_cast<CGlobalSymbol*>(pData) = MakeGlobalSymbol(value);
+            break;
+    }
+}
+
 KHook::Return<void> DetourFireOutputInternal(CEntityIOOutput* const pThis,
                                              CEntityInstance* pActivator,
                                              CEntityInstance* pCaller,
-                                             const CVariant* const value,
+                                             const CPulseArgumentPack* pArgs,
                                              float flDelay,
-                                             void* unk1,
-                                             char* unk2)
+                                             CPulseInputParamMap* pParamMap,
+                                             const CVariant* pValue)
 {
     // A handler can remove the last hook of a pair, so this dispatch keeps the pair alive.
     std::vector<std::shared_ptr<CallbackPair>> vecCallbackPairs;
@@ -387,6 +469,13 @@ KHook::Return<void> DetourFireOutputInternal(CEntityIOOutput* const pThis,
     else
         CSSHARP_CORE_TRACE("[EntityManager][FireOutputHook] - {}, unknown caller", pThis->m_pDesc->m_pName);
 
+    // All handlers of this output share this copy of the value, so each one sees the changes of the earlier ones.
+    CVariant value;
+    if (!vecCallbackPairs.empty()) ReadFirstArgument(pArgs, value);
+
+    uint64 nOldData;
+    memcpy(&nOldData, &value, sizeof(nOldData));
+
     HookResult result = HookResult::Continue;
 
     for (const auto& pCallbackPair : vecCallbackPairs)
@@ -405,7 +494,7 @@ KHook::Return<void> DetourFireOutputInternal(CEntityIOOutput* const pThis,
                 context.Push(pThis->m_pDesc->m_pName);
                 context.Push(pActivator);
                 context.Push(pCaller);
-                context.Push(value);
+                context.Push(&value);
                 context.Push(flDelay);
                 fnMethodToCall(&raw);
 
@@ -429,8 +518,15 @@ KHook::Return<void> DetourFireOutputInternal(CEntityIOOutput* const pThis,
         return { KHook::Action::Supersede };
     }
 
-    KHook::Recall(m_pFireOutputInternal, KHook::Return<void>{ KHook::Action::Ignore }, pThis, pActivator, pCaller, value, flDelay, unk1,
-                  unk2);
+    if (memcmp(&nOldData, &value, sizeof(nOldData)) != 0)
+    {
+        // The targets read the pack, and the engine makes its own variant from the pack when pValue is null.
+        WriteFirstArgument(pArgs, value);
+        if (pValue) pValue = &value;
+    }
+
+    KHook::Recall(m_pFireOutputInternal, KHook::Return<void>{ KHook::Action::Ignore }, pThis, pActivator, pCaller, pArgs, flDelay,
+                  pParamMap, pValue);
 
     for (const auto& pCallbackPair : vecCallbackPairs)
     {
@@ -441,7 +537,7 @@ KHook::Return<void> DetourFireOutputInternal(CEntityIOOutput* const pThis,
             pCallbackPair->post->ScriptContext().Push(pThis->m_pDesc->m_pName);
             pCallbackPair->post->ScriptContext().Push(pActivator);
             pCallbackPair->post->ScriptContext().Push(pCaller);
-            pCallbackPair->post->ScriptContext().Push(value);
+            pCallbackPair->post->ScriptContext().Push(&value);
             pCallbackPair->post->ScriptContext().Push(flDelay);
             pCallbackPair->post->Execute();
         }

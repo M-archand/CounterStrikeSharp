@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
@@ -402,6 +403,106 @@ public class EntityIOTests
         finally
         {
             handle.Value?.Remove();
+        }
+    }
+
+    [Theory]
+    [InlineData("0", false)]
+    [InlineData("0", true)]
+    [InlineData("0.1", false)]
+    [InlineData("0.1", true)]
+    public Task OutputValue_Text_ReachesTheTarget(string delay, bool change) =>
+        CheckOutputValue("logic_case", "OnDefault", "InValue", delay, "Original Text", "Original Text",
+            change ? "Changed Text" : "Original Text");
+
+    [Theory]
+    [InlineData("0", false)]
+    [InlineData("0", true)]
+    [InlineData("0.1", false)]
+    [InlineData("0.1", true)]
+    public Task OutputValue_Number_ReachesTheTarget(string delay, bool change) =>
+        CheckOutputValue("math_counter", "OutValue", "SetValue", delay, "3.5", 3.5f, change ? 7.25f : 3.5f);
+
+    private static async Task CheckOutputValue<T>(string classname, string output, string input, string delay, string sent,
+        T original, T expected)
+    {
+        var target = SpawnNamed(classname, "css_output_target");
+        var source = SpawnNamed(classname, "css_output_source");
+        var plugin = new HookOwner();
+        var seen = new List<T>();
+        EntityIO.EntityOutputHandler changing = (_, _, _, caller, value, _) =>
+        {
+            if (caller.Handle != source.Handle) return HookResult.Continue;
+
+            seen.Add(value.Get<T>());
+            if (!Equals(original, expected)) value.Set(expected);
+            return HookResult.Continue;
+        };
+        EntityIO.EntityOutputHandler recording = (_, _, _, caller, value, _) =>
+        {
+            if (caller.Handle == source.Handle || caller.Handle == target.Handle) seen.Add(value.Get<T>());
+            return HookResult.Continue;
+        };
+
+        try
+        {
+            plugin.HookEntityOutput(classname, output, changing);
+            plugin.HookEntityOutput(classname, output, recording);
+            plugin.HookEntityOutput(classname, output, recording, HookMode.Post);
+            source.AcceptInput("AddOutput", value: $"{output}>css_output_target>{input}>>{delay}>-1");
+
+            // The event queue starts the chain, because inside AcceptInput the text of Set would not be freed at once.
+            source.AddEntityIOEvent(input, value: sent);
+            await WaitUntilAsync(() => seen.Count >= 5, "the value to reach the target", 2);
+
+            // Source: changing, recording, recording after the output. Target: recording before and after its output.
+            Assert.Equal(new[] { original, expected, expected, expected, expected }, seen);
+        }
+        finally
+        {
+            plugin.Dispose();
+            source.Remove();
+            target.Remove();
+        }
+    }
+
+    private static CBaseEntity SpawnNamed(string classname, string name)
+    {
+        var entity = Utilities.CreateEntityByName<CBaseEntity>(classname);
+        Assert.NotNull(entity);
+
+        using var keyValues = new CEntityKeyValues();
+        keyValues.SetString("targetname", name);
+        entity.DispatchSpawn(keyValues);
+        return entity;
+    }
+
+    [Fact]
+    public async Task OutputWithoutValue_GivesAnEmptyVariant()
+    {
+        var entity = Utilities.CreateEntityByName<CBaseModelEntity>("prop_dynamic");
+
+        Assert.NotNull(entity);
+
+        var plugin = new HookOwner();
+        var seen = new List<(fieldtype_t Type, long Data)>();
+
+        try
+        {
+            plugin.HookEntityOutput("prop_dynamic", "OnUser1", (_, _, _, caller, value, _) =>
+            {
+                if (caller.Handle == entity.Handle) seen.Add((value.FieldType, Marshal.ReadInt64(value.Handle)));
+                return HookResult.Continue;
+            });
+            entity.AddEntityIOEvent("FireUser1");
+            await WaitUntilAsync(() => seen.Count > 0, "the output", 2);
+
+            Assert.Equal((fieldtype_t.FIELD_VOID, 0L), Assert.Single(seen));
+        }
+        finally
+        {
+            plugin.Dispose();
+            entity.Remove();
         }
     }
 }

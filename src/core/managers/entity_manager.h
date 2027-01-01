@@ -171,16 +171,21 @@ class CEntityIOOutput
     EntityIOOutputDesc_t* m_pDesc;
 };
 
-typedef void (*FireOutputInternal)(
-    CEntityIOOutput* const, CEntityInstance*, CEntityInstance*, const CVariant* const, float flDelay, void* unk1, char* unk2);
+typedef void (*FireOutputInternal)(CEntityIOOutput* const,
+                                   CEntityInstance*,
+                                   CEntityInstance*,
+                                   const CPulseArgumentPack*,
+                                   float flDelay,
+                                   CPulseInputParamMap*,
+                                   const CVariant*);
 
 static KHook::Return<void> DetourFireOutputInternal(CEntityIOOutput* const pThis,
                                                     CEntityInstance* pActivator,
                                                     CEntityInstance* pCaller,
-                                                    const CVariant* const value,
+                                                    const CPulseArgumentPack* pArgs,
                                                     float flDelay,
-                                                    void* unk1,
-                                                    char* unk2);
+                                                    CPulseInputParamMap* pParamMap,
+                                                    const CVariant* pValue);
 
 static FireOutputInternal m_pFireOutputInternal = nullptr;
 
