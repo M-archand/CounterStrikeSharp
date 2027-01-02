@@ -47,10 +47,6 @@ CCheckTransmitInfoList::CCheckTransmitInfoList(CCheckTransmitInfoHack** pInfoInf
 
 void EntityManager::OnAllInitialized()
 {
-    m_hooks.AddGlobalIndex<ISource2GameEntities, void, CCheckTransmitInfoHack**, uint32_t, CBitVec<16384>&, CBitVec<16384>&,
-                           const Entity2Networkable_t**, const uint16*, uint32_t>(
-        globals::gameConfig->GetOffset("ISource2GameEntities::CheckTransmit"), *(void***)globals::gameEntities, this, nullptr,
-        &EntityManager::CheckTransmit);
     check_transmit = globals::callbackManager.CreateCallback("CheckTransmit");
     on_entity_spawned_callback = globals::callbackManager.CreateCallback("OnEntitySpawned");
     on_entity_created_callback = globals::callbackManager.CreateCallback("OnEntityCreated");
@@ -61,13 +57,29 @@ void EntityManager::OnAllInitialized()
     on_player_take_damage_pre_callback = globals::callbackManager.CreateCallback("OnPlayerTakeDamagePre");
     on_player_take_damage_post_callback = globals::callbackManager.CreateCallback("OnPlayerTakeDamagePost");
 
+    const int checkTransmitOffset = globals::gameConfig->GetOffset("ISource2GameEntities::CheckTransmit");
+    if (checkTransmitOffset < 0)
+    {
+        CSSHARP_CORE_CRITICAL("Failed to find offset for \'ISource2GameEntities::CheckTransmit\'");
+        check_transmit->SetMissingKey("ISource2GameEntities::CheckTransmit");
+    }
+    else
+    {
+        m_hooks.AddGlobalIndex<ISource2GameEntities, void, CCheckTransmitInfoHack**, uint32_t, CBitVec<16384>&, CBitVec<16384>&,
+                               const Entity2Networkable_t**, const uint16*, uint32_t>(checkTransmitOffset, *(void***)globals::gameEntities,
+                                                                                      this, nullptr, &EntityManager::CheckTransmit);
+    }
+
     m_pFireOutputInternal = reinterpret_cast<FireOutputInternal>(
         modules::server->FindSignature(globals::gameConfig->GetSignature("CEntityIOOutput_FireOutputInternal")));
 
     if (m_pFireOutputInternal == nullptr)
     {
         CSSHARP_CORE_CRITICAL("Failed to find signature for \'CEntityIOOutput_FireOutputInternal\'");
-        return;
+    }
+    else
+    {
+        m_hooks.AddFunction(reinterpret_cast<void*>(m_pFireOutputInternal), &DetourFireOutputInternal);
     }
 
     CEntityInstance_AcceptInput = decltype(CEntityInstance_AcceptInput)(
@@ -100,7 +112,13 @@ void EntityManager::OnAllInitialized()
     if (!CBaseEntity_DispatchSpawn)
     {
         CSSHARP_CORE_CRITICAL("Failed to find signature for \'CBaseEntity_DispatchSpawn\'");
-        return;
+    }
+
+    // IsPawn() needs this offset, globals::Initialize reports it.
+    if (globals::gameConfig->GetOffset("CBaseEntity_IsPlayerPawn") < 0)
+    {
+        on_player_take_damage_pre_callback->SetMissingKey("CBaseEntity_IsPlayerPawn");
+        on_player_take_damage_post_callback->SetMissingKey("CBaseEntity_IsPlayerPawn");
     }
 
     CBaseEntity_TakeDamageOld = (decltype(CBaseEntity_TakeDamageOld))((
@@ -108,14 +126,18 @@ void EntityManager::OnAllInitialized()
     if (!CBaseEntity_TakeDamageOld)
     {
         CSSHARP_CORE_CRITICAL("Failed to find signature for \'CBaseEntity_TakeDamageOld\'");
-        return;
+        for (auto* callback : { on_entity_take_damage_pre_callback, on_entity_take_damage_post_callback, on_player_take_damage_pre_callback,
+                                on_player_take_damage_post_callback })
+        {
+            callback->SetMissingKey("CBaseEntity_TakeDamageOld");
+        }
     }
-
-    Func_OnTakeDamage =
-        new ValveFunction((void*)CBaseEntity_TakeDamageOld, CALL_CONV,
-                          std::vector<DataType_t>{ DATA_TYPE_POINTER, DATA_TYPE_POINTER, DATA_TYPE_POINTER }, DATA_TYPE_LONG_LONG);
-
-    m_hooks.AddFunction(reinterpret_cast<void*>(m_pFireOutputInternal), &DetourFireOutputInternal);
+    else
+    {
+        Func_OnTakeDamage =
+            new ValveFunction((void*)CBaseEntity_TakeDamageOld, CALL_CONV,
+                              std::vector<DataType_t>{ DATA_TYPE_POINTER, DATA_TYPE_POINTER, DATA_TYPE_POINTER }, DATA_TYPE_LONG_LONG);
+    }
 
     // Listener is added in ServerStartup as entity system is not initialised at this stage.
 }
@@ -547,13 +569,6 @@ KHook::Return<void> DetourFireOutputInternal(CEntityIOOutput* const pThis,
 
 SndOpEventGuid_t EntityEmitSoundFilter(CRecipientFilter& filter, uint32 ent, const char* pszSound, float flVolume, float flPitch)
 {
-    if (!CBaseEntity_EmitSoundFilter)
-    {
-        CSSHARP_CORE_ERROR("[EntityManager][EmitSoundFilter] - Failed to emit a sound. Signature for \'CBaseEntity_EmitSoundFilter\' is "
-                           "not found. The latest update may have broken it.");
-        return SndOpEventGuid_t{};
-    }
-
     EmitSound_t params;
     params.m_pSoundName = pszSound;
     params.m_flVolume = flVolume;

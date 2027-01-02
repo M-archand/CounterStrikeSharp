@@ -123,10 +123,11 @@ typedef void* NetworkStateChanged_t(void* chainEntity, CNetworkStateChangedInfo&
 
 extern bool gameLoopInitialized;
 extern GetLegacyGameEventListener_t* GetLegacyGameEventListener;
+extern GameEventManagerInit_t* GameEventManagerInit;
 inline NetworkStateChanged_t* NetworkStateChanged = nullptr;
 extern std::thread::id gameThreadId;
 
-void Initialize();
+bool Initialize();
 void ShutdownHooks();
 // Should only be called within the active game loop (i e map should be loaded
 // and active) otherwise that'll be nullptr!

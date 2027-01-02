@@ -100,6 +100,12 @@ void* GetEntityPointerFromHandle(ScriptContext& scriptContext)
 
 void DispatchSpawn(ScriptContext& scriptContext)
 {
+    if (!CBaseEntity_DispatchSpawn)
+    {
+        scriptContext.ThrowNativeError("Failed to find signature for \'CBaseEntity_DispatchSpawn\'");
+        return;
+    }
+
     auto entity = scriptContext.GetArgument<void*>(0);
     auto keyValues = scriptContext.GetArgument<CEntityKeyValues*>(1);
     CBaseEntity_DispatchSpawn(entity, keyValues);
@@ -533,6 +539,12 @@ const char* GetPlayerIpAddress(ScriptContext& script_context)
 
 void HookEntityOutput(ScriptContext& script_context)
 {
+    if (!m_pFireOutputInternal)
+    {
+        script_context.ThrowNativeError("Failed to find signature for \'CEntityIOOutput_FireOutputInternal\'");
+        return;
+    }
+
     auto szClassname = script_context.GetArgument<const char*>(0);
     auto szOutput = script_context.GetArgument<const char*>(1);
     auto callback = script_context.GetArgument<CallbackT>(2);
@@ -589,6 +601,12 @@ void AddEntityIOEvent(ScriptContext& script_context)
 
 SoundEventGuid_t EmitSoundFilter(ScriptContext& script_context)
 {
+    if (!CBaseEntity_EmitSoundFilter)
+    {
+        script_context.ThrowNativeError("Failed to find signature for \'CBaseEntity_EmitSoundFilter\'");
+        return 0;
+    }
+
     auto filtermask = script_context.GetArgument<uint64>(0);
     auto ent = script_context.GetArgument<uint32>(1);
     auto sound = script_context.GetArgument<const char*>(2);

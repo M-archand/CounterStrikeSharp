@@ -163,7 +163,11 @@ bool CounterStrikeSharpMMPlugin::Load(PluginId id, ISmmAPI* ismm, char* error, s
             return false;
         }
 
-        globals::Initialize();
+        if (!globals::Initialize())
+        {
+            snprintf(error, maxlen, "Failed to find the server module or CGameResourceServiceServer");
+            return false;
+        }
 
         CSSHARP_CORE_INFO("Globals loaded.");
         globals::mmPlugin = &gPlugin;
@@ -190,6 +194,7 @@ bool CounterStrikeSharpMMPlugin::Load(PluginId id, ISmmAPI* ismm, char* error, s
         if (!InitGameSystems())
         {
             CSSHARP_CORE_ERROR("Failed to initialize GameSystem!");
+            snprintf(error, maxlen, "Failed to find signature for \'IGameSystem_InitAllSystems_pFirst\'");
             return false;
         }
 
@@ -202,7 +207,11 @@ bool CounterStrikeSharpMMPlugin::Load(PluginId id, ISmmAPI* ismm, char* error, s
         if (!globals::dotnetManager.Initialize())
         {
             CSSHARP_CORE_ERROR("Failed to initialize .NET runtime");
+            snprintf(error, maxlen, "Failed to initialize .NET runtime");
+            return false;
         }
+
+        AddGameSystems();
 
         CSSHARP_CORE_INFO("Hooks added.");
 

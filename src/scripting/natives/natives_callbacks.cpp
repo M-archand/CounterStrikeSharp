@@ -25,6 +25,13 @@ static bool AddListener(ScriptContext& script_context)
     auto name = script_context.GetArgument<const char*>(0);
     auto callback = script_context.GetArgument<CallbackT>(1);
 
+    auto* pCallback = globals::callbackManager.FindCallback(name);
+    if (pCallback && !pCallback->GetMissingKey().empty())
+    {
+        script_context.ThrowNativeError("Failed to find gamedata key \'%s\' for listener \'%s\'", pCallback->GetMissingKey().c_str(), name);
+        return false;
+    }
+
     return globals::callbackManager.TryAddFunction(name, callback);
 }
 

@@ -27,6 +27,12 @@ std::vector<IGameEvent*> managed_game_events;
 
 static void HookEvent(ScriptContext& script_context)
 {
+    if (!globals::GameEventManagerInit)
+    {
+        script_context.ThrowNativeError("Failed to find signature for \'CGameEventManager_Init\'");
+        return;
+    }
+
     const char* name = script_context.GetArgument<const char*>(0);
     auto callback = script_context.GetArgument<CallbackT>(1);
     auto post = script_context.GetArgument<bool>(2);
@@ -74,6 +80,12 @@ static void FireEvent(ScriptContext& script_context)
 
 static void FireEventToClient(ScriptContext& script_context)
 {
+    if (!globals::GetLegacyGameEventListener)
+    {
+        script_context.ThrowNativeError("Failed to find signature for \'LegacyGameEventListener\'");
+        return;
+    }
+
     auto game_event = script_context.GetArgument<IGameEvent*>(0);
     int entityIndex = script_context.GetArgument<int>(1);
     if (!game_event)

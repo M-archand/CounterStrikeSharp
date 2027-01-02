@@ -188,7 +188,7 @@ class CBaseEntity : public CEntityInstance
     bool IsPawn()
     {
         static int offset = counterstrikesharp::globals::gameConfig->GetOffset("CBaseEntity_IsPlayerPawn");
-        return CALL_VIRTUAL(bool, offset, this);
+        return offset >= 0 && CALL_VIRTUAL(bool, offset, this);
     }
 };
 

@@ -187,7 +187,7 @@ static KHook::Return<void> DetourFireOutputInternal(CEntityIOOutput* const pThis
                                                     CPulseInputParamMap* pParamMap,
                                                     const CVariant* pValue);
 
-static FireOutputInternal m_pFireOutputInternal = nullptr;
+inline FireOutputInternal m_pFireOutputInternal = nullptr;
 
 inline void (*CBaseEntity_DispatchSpawn)(void* pEntity, CEntityKeyValues* pKeyValues);
 

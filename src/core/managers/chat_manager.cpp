@@ -35,17 +35,18 @@ ChatManager::~ChatManager() {}
 
 void ChatManager::OnAllInitialized()
 {
+    on_player_chat_callback = globals::callbackManager.CreateCallback("OnPlayerChat");
+
     m_pHostSay = reinterpret_cast<HostSay>(modules::server->FindSignature(globals::gameConfig->GetSignature("Host_Say")));
 
     if (m_pHostSay == nullptr)
     {
         CSSHARP_CORE_ERROR("Failed to find signature for \'Host_Say\'");
+        on_player_chat_callback->SetMissingKey("Host_Say");
         return;
     }
 
     m_hooks.AddFunction(reinterpret_cast<void*>(m_pHostSay), &DetourHostSay);
-
-    on_player_chat_callback = globals::callbackManager.CreateCallback("OnPlayerChat");
 }
 
 void ChatManager::OnShutdown()

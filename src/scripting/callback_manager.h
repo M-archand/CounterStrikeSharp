@@ -34,6 +34,9 @@ class ScriptCallback
     bool HasListener(CallbackT fnPluginFunction) const;
     bool IsContextSafe();
     std::string GetName() { return m_name; }
+    // The gamedata key without which this callback never runs, empty when nothing is missing.
+    void SetMissingKey(const char* szKey) { m_missing_key = szKey; }
+    const std::string& GetMissingKey() const { return m_missing_key; }
     unsigned int GetFunctionCount() const { return m_functions.size(); }
     std::vector<CallbackT> GetFunctions() { return m_functions; }
 
@@ -45,6 +48,7 @@ class ScriptCallback
     std::vector<CallbackT> m_functions;
     std::string m_name;
     std::string m_profile_name;
+    std::string m_missing_key;
     ScriptContextRaw m_script_context_raw;
     fxNativeContext m_root_context;
 };

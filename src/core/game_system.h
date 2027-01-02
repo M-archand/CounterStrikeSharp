@@ -23,6 +23,7 @@
 #include "igamesystemfactory.h"
 
 bool InitGameSystems();
+void AddGameSystems();
 
 class CGameSystem : public CBaseGameSystem
 {

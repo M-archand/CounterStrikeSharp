@@ -114,7 +114,7 @@ ValveFunction* CreateVirtualFunctionBySignature(ScriptContext& script_context)
         return nullptr;
     }
 
-    // Null when the gamedata key is missing or the entity manager stopped early
+    // Null when the core did not find the signature
     auto* take_damage_function = globals::entityManager.Func_OnTakeDamage;
     const auto* take_damage_signature = globals::gameConfig->GetSignature("CBaseEntity_TakeDamageOld");
 

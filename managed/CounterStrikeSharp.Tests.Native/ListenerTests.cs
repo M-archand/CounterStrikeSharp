@@ -568,6 +568,28 @@ public class ListenerTests
         }
     }
 
+    // Each of these listeners needs a gamedata key. Without the key, AddListener throws and names it.
+    [Theory]
+    [InlineData("CheckTransmit")]
+    [InlineData("OnPlayerChat")]
+    [InlineData("OnEntityTakeDamagePre")]
+    [InlineData("OnEntityTakeDamagePost")]
+    [InlineData("OnPlayerTakeDamagePre")]
+    [InlineData("OnPlayerTakeDamagePost")]
+    public void ListenerWithGamedataKey_CanBeAdded(string listener)
+    {
+        var callback = FunctionReference.Create(() => { });
+
+        try
+        {
+            Assert.True(NativeAPI.AddListener(listener, callback));
+        }
+        finally
+        {
+            NativeAPI.RemoveListener(listener, callback);
+        }
+    }
+
     private static void DealDamageFunc(CCSPlayerController attacker, CCSPlayerController victim, int damage,
         object data = null, DamageTypes_t type = DamageTypes_t.DMG_ENERGYBEAM)
     {

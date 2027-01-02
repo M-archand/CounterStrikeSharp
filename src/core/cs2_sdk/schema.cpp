@@ -201,18 +201,21 @@ SchemaKey schema::GetOffset(const char* className, uint32_t classKey, const char
     return tableMap->Element(memberIndex);
 }
 
-void NetworkStateChanged(uintptr_t chainEntity, uint32_t offset, uint32_t nArrayIndex, uint32_t nPathIndex)
+bool NetworkStateChanged(uintptr_t chainEntity, uint32_t offset, uint32_t nArrayIndex, uint32_t nPathIndex)
 {
-    CNetworkStateChangedInfo info(offset, nArrayIndex, nPathIndex);
+    if (!counterstrikesharp::globals::NetworkStateChanged) return false;
 
-    if (counterstrikesharp::globals::NetworkStateChanged)
-        counterstrikesharp::globals::NetworkStateChanged(reinterpret_cast<void*>(chainEntity), info);
+    CNetworkStateChangedInfo info(offset, nArrayIndex, nPathIndex);
+    counterstrikesharp::globals::NetworkStateChanged(reinterpret_cast<void*>(chainEntity), info);
+    return true;
 }
 
-void SetStateChanged(uintptr_t pEntity, uint32_t offset, uint32_t nArrayIndex, uint32_t nPathIndex)
+bool SetStateChanged(uintptr_t pEntity, uint32_t offset, uint32_t nArrayIndex, uint32_t nPathIndex)
 {
-    CNetworkStateChangedInfo info(offset, nArrayIndex, nPathIndex);
-
     static auto fnOffset = counterstrikesharp::globals::gameConfig->GetOffset("SetStateChanged");
+    if (fnOffset < 0) return false;
+
+    CNetworkStateChangedInfo info(offset, nArrayIndex, nPathIndex);
     CALL_VIRTUAL(void, fnOffset, (void*)pEntity, &info);
+    return true;
 }

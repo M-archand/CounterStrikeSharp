@@ -159,7 +159,8 @@ void SchemaSetStateChanged(ScriptContext& script_context)
     auto nArrayIndex = script_context.GetArgument<uint32_t>(2);
     auto nPathIndex = script_context.GetArgument<uint32_t>(3);
 
-    SetStateChanged(reinterpret_cast<uintptr_t>(instancePointer), offset, nArrayIndex, nPathIndex);
+    if (!SetStateChanged(reinterpret_cast<uintptr_t>(instancePointer), offset, nArrayIndex, nPathIndex))
+        script_context.ThrowNativeError("Failed to find offset for \'SetStateChanged\'");
 }
 
 void SchemaNetworkStateChanged(ScriptContext& script_context)
@@ -169,8 +170,8 @@ void SchemaNetworkStateChanged(ScriptContext& script_context)
     auto nArrayIndex = script_context.GetArgument<uint32_t>(2);
     auto nPathIndex = script_context.GetArgument<uint32_t>(3);
 
-    NetworkStateChanged(reinterpret_cast<uintptr_t>(instancePointer), offset, nArrayIndex, nPathIndex);
-
+    if (!NetworkStateChanged(reinterpret_cast<uintptr_t>(instancePointer), offset, nArrayIndex, nPathIndex))
+        script_context.ThrowNativeError("Failed to find signature for \'NetworkStateChanged\'");
 } // namespace counterstrikesharp
 
 REGISTER_NATIVES(schema, {

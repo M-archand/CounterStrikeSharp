@@ -58,11 +58,11 @@ bool InitGameSystems()
     // Now grab our pointer
     CBaseGameSystemFactory::sm_pFirst = (CBaseGameSystemFactory**)(ptr + offset);
 
-    // And insert the game system(s)
-    CGameSystem::sm_Factory = new CGameSystemStaticFactory<CGameSystem>("CSSharp_GameSystem", &g_GameSystem);
-
     return true;
 }
+
+// The game keeps the game system and calls it each tick, so call this only when Load can no longer fail.
+void AddGameSystems() { CGameSystem::sm_Factory = new CGameSystemStaticFactory<CGameSystem>("CSSharp_GameSystem", &g_GameSystem); }
 
 GS_EVENT_MEMBER(CGameSystem, BuildGameSessionManifest)
 {

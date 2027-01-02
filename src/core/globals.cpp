@@ -112,7 +112,7 @@ static KHook::Return<void> OnGameEventManagerInitialized(IGameEventManager2*)
 
 void ShutdownHooks() { initializationHooks.Clear(); }
 
-void Initialize()
+bool Initialize()
 {
     modules::Initialize();
 
@@ -125,7 +125,13 @@ void Initialize()
     if (!interfaces::pGameResourceServiceServer)
     {
         CSSHARP_CORE_ERROR("Failed to get CGameResourceServiceServer");
-        return;
+        return false;
+    }
+
+    if (!modules::server)
+    {
+        CSSHARP_CORE_ERROR("Failed to find the server module");
+        return false;
     }
 
     GetLegacyGameEventListener = reinterpret_cast<GetLegacyGameEventListener_t*>(
@@ -133,8 +139,7 @@ void Initialize()
 
     if (GetLegacyGameEventListener == nullptr)
     {
-        CSSHARP_CORE_ERROR("Failed to find signature for \'GetLegacyGameEventListener\'");
-        return;
+        CSSHARP_CORE_ERROR("Failed to find signature for \'LegacyGameEventListener\'");
     }
 
     GameEventManagerInit = reinterpret_cast<GameEventManagerInit_t*>(
@@ -142,8 +147,12 @@ void Initialize()
 
     if (GameEventManagerInit == nullptr)
     {
-        CSSHARP_CORE_ERROR("Failed to find signature for \'GameEventManagerInit\'");
-        return;
+        CSSHARP_CORE_ERROR("Failed to find signature for \'CGameEventManager_Init\'");
+    }
+    else
+    {
+        initializationHooks.AddFunction(reinterpret_cast<void*>(GameEventManagerInit), &OnGameEventManagerInit,
+                                        &OnGameEventManagerInitialized);
     }
 
     NetworkStateChanged =
@@ -152,10 +161,15 @@ void Initialize()
     if (NetworkStateChanged == nullptr)
     {
         CSSHARP_CORE_ERROR("Failed to find signature for \'NetworkStateChanged\'");
-        return;
     }
 
-    initializationHooks.AddFunction(reinterpret_cast<void*>(GameEventManagerInit), &OnGameEventManagerInit, &OnGameEventManagerInitialized);
+    // The users of these offsets read them later, so report them here.
+    for (const char* name : { "SetStateChanged", "CBaseEntity_IsPlayerPawn" })
+    {
+        if (globals::gameConfig->GetOffset(name) < 0) CSSHARP_CORE_ERROR("Failed to find offset for \'{}\'", name);
+    }
+
+    return true;
 }
 
 CGlobalVars* getGlobalVars()
