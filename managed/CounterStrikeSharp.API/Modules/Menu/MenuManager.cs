@@ -52,6 +52,7 @@ public static class MenuManager
     
     public static void OpenCenterHtmlMenu(BasePlugin plugin, CCSPlayerController player, CenterHtmlMenu menu)
     {
+        Guard.IsValidEntity(player);
         CloseActiveMenu(player);
         
         ActiveMenus[player.Handle] = new CenterHtmlMenuInstance(plugin, player, menu);
@@ -69,5 +70,14 @@ public static class MenuManager
     public static void OnKeyPress(CCSPlayerController player, int key)
     {
         GetActiveMenu(player)?.OnKeyPress(player, key);
+    }
+
+    internal static void OnClientDisconnect(int slot)
+    {
+        foreach (var (key, menu) in ActiveMenus)
+        {
+            // At a map change the entity can be gone already. Its handle is then zero, but the slot stays.
+            if ((menu as BaseMenuInstance)?.Player.Slot == slot) ActiveMenus.Remove(key);
+        }
     }
 }

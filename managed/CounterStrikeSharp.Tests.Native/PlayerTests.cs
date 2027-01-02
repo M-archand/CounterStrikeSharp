@@ -254,7 +254,7 @@ internal sealed class PlayerTests(NativeTestsPlugin plugin)
         }
         finally
         {
-            // CloseActiveMenu keeps the OnTick listener. Close removes it, and then throws if the player left.
+            // Close also clears the panel, and throws if the player left.
             try { instance.Close(); } catch (InvalidOperationException) { }
         }
     }

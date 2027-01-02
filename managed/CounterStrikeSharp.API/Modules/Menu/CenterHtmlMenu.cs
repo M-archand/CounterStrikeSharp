@@ -91,6 +91,7 @@ public class CenterHtmlMenuInstance : BaseMenuInstance
     {
         if (MenuManager.GetActiveMenu(Player) != this)
         {
+            RemoveOnTickListener();
             FreePanelEvent();
             Reset();
             return;

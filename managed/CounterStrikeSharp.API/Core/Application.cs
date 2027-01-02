@@ -123,6 +123,8 @@ namespace CounterStrikeSharp.API.Core
                     }));
             }
 
+            NativeAPI.AddListener("OnClientDisconnect", (Delegate)((int slot) => MenuManager.OnClientDisconnect(slot)));
+
             Server.Initialize();
         }
 

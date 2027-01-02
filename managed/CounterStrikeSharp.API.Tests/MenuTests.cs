@@ -39,6 +39,25 @@ public class MenuTests
         Assert.Equal(expected, _selected.SingleOrDefault());
     }
 
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(1, true)]
+    public void OnClientDisconnect_RemovesOnlyTheMenuOfThatSlot(int slotOffset, bool isKept)
+    {
+        var menus = MenuManager.GetActiveMenus();
+        menus[_player.Handle] = CreateMenu(1);
+        try
+        {
+            MenuManager.OnClientDisconnect(_player.Slot + slotOffset);
+
+            Assert.Equal(isKept, menus.ContainsKey(_player.Handle));
+        }
+        finally
+        {
+            menus.Remove(_player.Handle);
+        }
+    }
+
     private TestMenuInstance CreateMenu(int options)
     {
         var menu = new ChatMenu("test") { PostSelectAction = PostSelectAction.Nothing };
