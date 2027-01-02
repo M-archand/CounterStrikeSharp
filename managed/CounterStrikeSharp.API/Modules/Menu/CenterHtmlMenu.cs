@@ -64,6 +64,7 @@ public class CenterHtmlMenu : BaseMenu
 public class CenterHtmlMenuInstance : BaseMenuInstance
 {
     private readonly BasePlugin _plugin;
+    internal BasePlugin Plugin => _plugin;
 
     // Reused across ticks to avoid allocating a new builder per render
     private readonly StringBuilder _builder = new();

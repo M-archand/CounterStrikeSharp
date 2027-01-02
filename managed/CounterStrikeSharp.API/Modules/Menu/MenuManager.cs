@@ -15,6 +15,8 @@
  */
 
 using System.Collections.Generic;
+using System.Reflection;
+using System.Runtime.Loader;
 
 namespace CounterStrikeSharp.API.Modules.Menu;
 
@@ -79,5 +81,37 @@ public static class MenuManager
             // At a map change the entity can be gone already. Its handle is then zero, but the slot stays.
             if ((menu as BaseMenuInstance)?.Player.Slot == slot) ActiveMenus.Remove(key);
         }
+    }
+
+    /// <summary>Closes every menu that uses code loaded by <paramref name="context"/>.</summary>
+    internal static void CloseAll(AssemblyLoadContext? context)
+    {
+        foreach (var (key, menu) in ActiveMenus.ToArray())
+        {
+            CallbackRegistry.RunIsolated(() =>
+            {
+                if (!UsesCodeOf(menu, context)) return;
+                try
+                {
+                    menu.Close();
+                }
+                finally
+                {
+                    // Close keeps the entry when it throws or the entity is gone, and it can open another menu of the plugin.
+                    if (ActiveMenus.TryGetValue(key, out var current) && UsesCodeOf(current, context)) ActiveMenus.Remove(key);
+                }
+            });
+        }
+    }
+
+    private static bool UsesCodeOf(IMenuInstance instance, AssemblyLoadContext? context)
+    {
+        bool IsLoaded(Assembly assembly) => AssemblyLoadContext.GetLoadContext(assembly) == context;
+
+        // Plugins can pass null as the handler of a disabled option.
+        return IsLoaded(instance.GetType().Assembly)
+            || (instance is CenterHtmlMenuInstance center && IsLoaded(center.Plugin.GetType().Assembly))
+            || (instance is BaseMenuInstance { Menu: { } menu } && (IsLoaded(menu.GetType().Assembly)
+                || menu.MenuOptions.Any(option => option.OnSelect is { } handler && IsLoaded(handler.Method.Module.Assembly))));
     }
 }

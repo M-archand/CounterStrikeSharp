@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using CounterStrikeSharp.API.Core;
 using CounterStrikeSharp.API.Modules.Menu;
 using Xunit;
@@ -133,6 +134,91 @@ public class MenuTests
         }
     }
 
+    [Theory]
+    [InlineData("chat")]
+    [InlineData("console")]
+    [InlineData("center")]
+    public async Task PluginDispose_ClosesItsMenu(string kind)
+    {
+        var (player, _) = await CreateTestPlayerAsync();
+        var plugin = new MenuOwner();
+        var calls = 0;
+        BaseMenu menu = kind switch
+        {
+            "chat" => new ChatMenu("test"),
+            "console" => new ConsoleMenu("test"),
+            _ => new CenterHtmlMenu("test", plugin),
+        };
+        menu.AddMenuOption("1", (_, _) => calls++);
+        try
+        {
+            menu.Open(player);
+            var instance = MenuManager.GetActiveMenu(player);
+            Assert.True(instance != null);
+
+            plugin.Dispose();
+            MenuManager.OnKeyPress(player, 1);
+
+            Assert.Equal(0, calls);
+            Assert.False(MenuManager.GetActiveMenus().ContainsKey(player.Handle));
+            if (instance is CenterHtmlMenuInstance) Assert.False(HasPanelEvent(instance), "The event of the panel must be freed");
+        }
+        finally
+        {
+            plugin.Dispose();
+            RemoveMenus(player);
+        }
+    }
+
+    [Fact]
+    public void PluginDispose_KeepsTheMenuOfAnotherLoadContext()
+    {
+        var player = new CCSPlayerController(IntPtr.Zero);
+        Action<CCSPlayerController, ChatMenuOption> inner = (_, _) => { };
+        var menu = new ChatMenu("test");
+        // The method of this delegate is Action.Invoke, which belongs to the default load context.
+        menu.AddMenuOption("1", new Action<CCSPlayerController, ChatMenuOption>(inner.Invoke));
+        var instance = new ChatMenuInstance(player, menu);
+        MenuManager.GetActiveMenus()[player.Handle] = instance;
+        try
+        {
+            new MenuOwner().Dispose();
+
+            Assert.True(MenuManager.GetActiveMenu(player) == instance);
+        }
+        finally
+        {
+            RemoveMenus(player);
+        }
+    }
+
+    [Fact]
+    public void PluginDispose_RemovesACenterHtmlMenuWhoseCloseFails()
+    {
+        // The player is gone, so Close finds no entry and throws. Without options, only the instance knows the plugin.
+        var player = new CCSPlayerController(IntPtr.Zero);
+        const IntPtr key = 1;
+        var plugin = new MenuOwner();
+        var menus = MenuManager.GetActiveMenus();
+        try
+        {
+            menus[key] = new CenterHtmlMenuInstance(plugin, player, new CenterHtmlMenu("test", plugin));
+
+            plugin.Dispose();
+
+            Assert.False(menus.ContainsKey(key));
+            Assert.True(plugin.Listeners.Count == 0);
+        }
+        finally
+        {
+            plugin.Dispose();
+            menus.Remove(key);
+        }
+    }
+
+    private static bool HasPanelEvent(IMenuInstance menu) =>
+        typeof(CenterHtmlMenuInstance).GetField("_panelEvent", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(menu) != null;
+
     // The asserts take only a bool: xUnit prints an object by reading its properties, and the player can be gone.
     private static bool HasTickListener() => TickListeners().Length > 0;
 
@@ -143,6 +229,13 @@ public class MenuTests
     {
         foreach (var handler in TickListeners()) NativeTestsPlugin.Instance.RemoveListener(handler);
         MenuManager.GetActiveMenus().Remove(player.Handle);
+    }
+
+    // Not public, because the plugin loader takes the first exported IPlugin type.
+    private sealed class MenuOwner : BasePlugin
+    {
+        public override string ModuleName => "MenuOwner";
+        public override string ModuleVersion => "1.0.0";
     }
 
     private sealed class TestMenuInstance(CCSPlayerController player, IMenu menu)

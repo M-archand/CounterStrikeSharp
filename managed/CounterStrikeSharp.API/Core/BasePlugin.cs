@@ -32,6 +32,7 @@ using CounterStrikeSharp.API.Modules.Config;
 using CounterStrikeSharp.API.Modules.Cvars;
 using CounterStrikeSharp.API.Modules.Entities;
 using CounterStrikeSharp.API.Modules.Memory.DynamicFunctions;
+using CounterStrikeSharp.API.Modules.Menu;
 using CounterStrikeSharp.API.Modules.UserMessages;
 using Microsoft.Extensions.Localization;
 using Microsoft.Extensions.Logging;
@@ -702,6 +703,9 @@ namespace CounterStrikeSharp.API.Core
         {
             if (_disposed) return;
             if (!disposing) return;
+
+            // First, because the Close method of a plugin's own menu can register a listener.
+            CallbackRegistry.RunIsolated(() => MenuManager.CloseAll(AssemblyLoadContext.GetLoadContext(GetType().Assembly)));
 
             _callbacks.DisposeAll();
 
