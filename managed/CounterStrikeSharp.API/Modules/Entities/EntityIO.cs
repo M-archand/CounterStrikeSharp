@@ -22,17 +22,23 @@ namespace CounterStrikeSharp.API.Modules.Entities
 
         internal class EntityOutputCallback
         {
+            public uint Entity;
+
             public string Classname;
 
             public string Output;
 
             public EntityOutputHandler Handler;
 
-            public EntityOutputCallback(string classname, string output, EntityOutputHandler handler)
+            public EntityOutputHandler InternalHandler;
+
+            public EntityOutputCallback(uint entity, string classname, string output, EntityOutputHandler handler, EntityOutputHandler internalHandler)
             {
+                Entity = entity;
                 Classname = classname;
                 Output = output;
                 Handler = handler;
+                InternalHandler = internalHandler;
             }
         }
     }

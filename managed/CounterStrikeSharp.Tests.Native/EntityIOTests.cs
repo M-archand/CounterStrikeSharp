@@ -120,6 +120,133 @@ public class EntityIOTests
         }
     }
 
+    [Fact]
+    public async Task HookSingleEntityOutput_MapEnd_RemovesEveryHook()
+    {
+        var first = Utilities.CreateEntityByName<CBaseModelEntity>("prop_dynamic");
+        var second = Utilities.CreateEntityByName<CBaseModelEntity>("prop_dynamic");
+
+        Assert.NotNull(first);
+        Assert.NotNull(second);
+
+        var plugin = new HookOwner();
+        var fired = new List<(uint Entity, string Output)>();
+        var handler = Record(fired);
+
+        try
+        {
+            plugin.HookSingleEntityOutput(first, "OnUser1", handler);
+            plugin.HookSingleEntityOutput(first, "OnUser1", handler);
+            plugin.HookSingleEntityOutput(first, "OnUser2", handler);
+            plugin.HookSingleEntityOutput(second, "OnUser1", handler);
+            plugin.HookEntityOutput("prop_dynamic", "OnUser2", handler);
+            await FireBothOutputs(second);
+
+            Assert.Equal(new[] { (second.Index, "OnUser1"), (second.Index, "OnUser2") }, fired);
+            fired.Clear();
+
+            // Calls the listener directly, so the test needs no map change.
+            Assert.IsType<Listeners.OnMapEnd>(Assert.Single(plugin.Listeners.Keys))();
+            await FireBothOutputs(first);
+            await FireBothOutputs(second);
+
+            // Only the hook of HookEntityOutput survives the map.
+            Assert.Equal(new[] { (first.Index, "OnUser2"), (second.Index, "OnUser2") }, fired);
+            Assert.Single(plugin.EntityOutputHooks);
+            Assert.Empty(plugin.EntitySingleOutputHooks);
+
+            // A hook of the next map works and ends with the plugin.
+            fired.Clear();
+            plugin.HookSingleEntityOutput(first, "OnUser1", handler);
+            NativeAPI.AcceptInput(first.Handle, "FireUser1", IntPtr.Zero, IntPtr.Zero, "", 0);
+            plugin.Dispose();
+            await FireBothOutputs(first);
+
+            Assert.Equal((first.Index, "OnUser1"), Assert.Single(fired));
+        }
+        finally
+        {
+            plugin.Dispose();
+            first.Remove();
+            second.Remove();
+        }
+    }
+
+    [Fact]
+    public async Task UnhookSingleEntityOutput_RemovesOnlyTheMatchingHook()
+    {
+        var first = Utilities.CreateEntityByName<CBaseModelEntity>("prop_dynamic");
+        var second = Utilities.CreateEntityByName<CBaseModelEntity>("prop_dynamic");
+
+        Assert.NotNull(first);
+        Assert.NotNull(second);
+
+        var plugin = new HookOwner();
+        var fired = new List<(uint Entity, string Output)>();
+        var handler = Record(fired);
+
+        try
+        {
+            plugin.HookSingleEntityOutput(first, "OnUser1", handler);
+            plugin.HookSingleEntityOutput(second, "OnUser1", handler);
+
+            plugin.UnhookSingleEntityOutput(first, "OnUser2", handler);
+            await FireBothOutputs(first);
+            Assert.Equal((first.Index, "OnUser1"), Assert.Single(fired));
+            fired.Clear();
+
+            plugin.UnhookSingleEntityOutput(first, "OnUser1", handler);
+            await FireBothOutputs(first);
+            await FireBothOutputs(second);
+            Assert.Equal((second.Index, "OnUser1"), Assert.Single(fired));
+            fired.Clear();
+
+            plugin.UnhookSingleEntityOutput(second, "OnUser1", handler);
+            await FireBothOutputs(second);
+            Assert.Empty(fired);
+        }
+        finally
+        {
+            plugin.Dispose();
+            first.Remove();
+            second.Remove();
+        }
+    }
+
+    [Fact]
+    public async Task UnhookSingleEntityOutput_RemovedEntity_RemovesTheHook()
+    {
+        var entity = Utilities.CreateEntityByName<CBaseModelEntity>("prop_dynamic");
+
+        Assert.NotNull(entity);
+
+        var plugin = new HookOwner();
+        var handler = Record([]);
+
+        try
+        {
+            plugin.HookSingleEntityOutput(entity, "OnUser1", handler);
+            Assert.Single(plugin.EntityOutputHooks);
+
+            entity.Remove();
+            await WaitUntilAsync(() => entity.EntityHandle.Value == null, "the entity to be removed", 2);
+            plugin.UnhookSingleEntityOutput(entity, "OnUser1", handler);
+
+            Assert.Empty(plugin.EntityOutputHooks);
+        }
+        finally
+        {
+            plugin.Dispose();
+            entity.EntityHandle.Value?.Remove();
+        }
+    }
+
+    private static EntityIO.EntityOutputHandler Record(List<(uint Entity, string Output)> fired) => (_, name, _, caller, _, _) =>
+    {
+        fired.Add((caller.Index, name));
+        return HookResult.Continue;
+    };
+
     private static async Task FireBothOutputs(CBaseModelEntity entity)
     {
         NativeAPI.AcceptInput(entity.Handle, "FireUser1", IntPtr.Zero, IntPtr.Zero, "", 0);

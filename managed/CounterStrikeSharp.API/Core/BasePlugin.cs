@@ -48,10 +48,7 @@ namespace CounterStrikeSharp.API.Core
             {
                 Timer.KillMapTimers();
 
-                foreach (KeyValuePair<Delegate, EntityIO.EntityOutputCallback> callback in EntitySingleOutputHooks)
-                {
-                    UnhookSingleEntityOutputInternal(callback.Value.Classname, callback.Value.Output, callback.Value.Handler);
-                }
+                UnhookSingleEntityOutputs(_ => true);
             });
         }
 
@@ -139,8 +136,7 @@ namespace CounterStrikeSharp.API.Core
 
         public readonly Dictionary<(Delegate Handler, HookMode Mode), CallbackSubscriber> EntityOutputHooks = new();
 
-        internal readonly Dictionary<Delegate, EntityIO.EntityOutputCallback> EntitySingleOutputHooks =
-            new Dictionary<Delegate, EntityIO.EntityOutputCallback>();
+        internal readonly List<EntityIO.EntityOutputCallback> EntitySingleOutputHooks = new();
 
         // The dictionaries above keep only the last registration per key, this one keeps all of them.
         private readonly CallbackRegistry _callbacks = new();
@@ -653,6 +649,8 @@ namespace CounterStrikeSharp.API.Core
         /// <param name="handler">Handler to call</param>
         public void HookSingleEntityOutput(CEntityInstance entityInstance, string outputName, EntityIO.EntityOutputHandler handler)
         {
+            ArgumentNullException.ThrowIfNull(handler);
+
             // since we wrap around the plugin handler we need to do this to ensure that the plugin callback is only called
             // if the entity instance is the same.
             EntityIO.EntityOutputHandler internalHandler = (output, name, activator, caller, value, delay) =>
@@ -665,13 +663,14 @@ namespace CounterStrikeSharp.API.Core
                 return HookResult.Continue;
             };
 
-            HookEntityOutput(entityInstance.DesignerName, outputName, internalHandler);
+            var classname = entityInstance.DesignerName;
+            HookEntityOutput(classname, outputName, internalHandler);
 
             // because of ^ we would not be able to unhook since we passed the 'internalHandler' and that's what is being stored, not the original handler
             // but the plugin could only pass the original handler for unhooking.
-            // (this dictionary does not needed to be cleared on dispose as it has no unmanaged reference and those are already being disposed, but on map end)
+            // (this list does not needed to be cleared on dispose as it has no unmanaged reference and those are already being disposed, but on map end)
             // (the internal class is needed to be able to remove them on map start)
-            EntitySingleOutputHooks[handler] = new EntityIO.EntityOutputCallback(entityInstance.DesignerName, outputName, internalHandler);
+            EntitySingleOutputHooks.Add(new EntityIO.EntityOutputCallback(entityInstance.EntityHandle.Raw, classname, outputName, handler, internalHandler));
         }
 
         /// <summary>
@@ -680,15 +679,18 @@ namespace CounterStrikeSharp.API.Core
         /// <inheritdoc cref="HookSingleEntityOutput"/>
         public void UnhookSingleEntityOutput(CEntityInstance entityInstance, string outputName, EntityIO.EntityOutputHandler handler)
         {
-            UnhookSingleEntityOutputInternal(entityInstance.DesignerName, outputName, handler);
+            var entity = entityInstance.EntityHandle.Raw;
+            UnhookSingleEntityOutputs(hook => hook.Entity == entity && hook.Output == outputName && hook.Handler == handler);
         }
 
-        private void UnhookSingleEntityOutputInternal(string classname, string outputName, EntityIO.EntityOutputHandler handler)
+        private void UnhookSingleEntityOutputs(Func<EntityIO.EntityOutputCallback, bool> predicate)
         {
-            if (!EntitySingleOutputHooks.TryGetValue(handler, out var internalHandler)) return;
-
-            UnhookEntityOutput(classname, outputName, internalHandler.Handler);
-            EntitySingleOutputHooks.Remove(handler);
+            foreach (var hook in EntitySingleOutputHooks.Where(predicate).ToArray())
+            {
+                // The stored class name, because a removed entity no longer has one.
+                UnhookEntityOutput(hook.Classname, hook.Output, hook.InternalHandler);
+                EntitySingleOutputHooks.Remove(hook);
+            }
         }
 
         public void Dispose()
