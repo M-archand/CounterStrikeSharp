@@ -72,6 +72,31 @@ public class MenuTests
     }
 
     [Fact]
+    public void CenterHtmlMenu_Close_KeepsTheMenuThatAnOptionOpened()
+    {
+        // The blank message of Close would throw for this player, and it must not replace the panel of the submenu.
+        var player = new CCSPlayerController(IntPtr.Zero);
+        var menus = MenuManager.GetActiveMenus();
+        CenterHtmlMenuInstance? submenu = null;
+        var menu = new CenterHtmlMenu("test", NativeTestsPlugin.Instance) { PostSelectAction = PostSelectAction.Close };
+        menu.AddMenuOption("1", (_, _) => menus[player.Handle] = submenu =
+            new CenterHtmlMenuInstance(NativeTestsPlugin.Instance, player, new CenterHtmlMenu("submenu", NativeTestsPlugin.Instance)));
+        try
+        {
+            menus[player.Handle] = new CenterHtmlMenuInstance(NativeTestsPlugin.Instance, player, menu);
+
+            MenuManager.OnKeyPress(player, 1);
+
+            Assert.True(submenu != null && MenuManager.GetActiveMenu(player) == submenu);
+            Assert.True(TickListeners().Single().Target == submenu);
+        }
+        finally
+        {
+            RemoveMenus(player);
+        }
+    }
+
+    [Fact]
     public void CenterHtmlMenu_OpenForAnInvalidPlayer_LeavesNothingBehind()
     {
         var player = new CCSPlayerController(IntPtr.Zero);

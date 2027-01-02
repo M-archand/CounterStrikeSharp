@@ -170,8 +170,8 @@ public class CenterHtmlMenuInstance : BaseMenuInstance
 
         FreePanelEvent();
 
-        // Send a blank message to clear the menu
-        Player.PrintToCenterHtml(" ");
+        // Send a blank message to clear the menu, unless another center menu already uses the panel
+        if (MenuManager.GetActiveMenu(Player) is not CenterHtmlMenuInstance) Player.PrintToCenterHtml(" ");
     }
 
     private void FreePanelEvent()

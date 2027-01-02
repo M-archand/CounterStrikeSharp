@@ -168,7 +168,8 @@ public abstract class BaseMenuInstance : IMenuInstance
 
     public virtual void Close()
     {
-        MenuManager.CloseActiveMenu(Player);
+        // The handler of an option can open another menu, which is then the active one.
+        if (MenuManager.GetActiveMenu(Player) == this) MenuManager.CloseActiveMenu(Player);
     }
 
     public void NextPage()

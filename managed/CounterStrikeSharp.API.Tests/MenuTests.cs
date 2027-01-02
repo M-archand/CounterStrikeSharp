@@ -58,6 +58,31 @@ public class MenuTests
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void OnKeyPress_WithPostSelectActionClose_KeepsAMenuThatTheOptionOpened(bool opensSubmenu)
+    {
+        var menus = MenuManager.GetActiveMenus();
+        var submenu = CreateMenu(1);
+        var menu = new ChatMenu("test") { PostSelectAction = PostSelectAction.Close };
+        menu.AddMenuOption("1", (_, _) =>
+        {
+            if (opensSubmenu) menus[_player.Handle] = submenu;
+        });
+        menus[_player.Handle] = new TestMenuInstance(_player, menu);
+        try
+        {
+            MenuManager.OnKeyPress(_player, 1);
+
+            Assert.Same(opensSubmenu ? submenu : null, MenuManager.GetActiveMenu(_player));
+        }
+        finally
+        {
+            menus.Remove(_player.Handle);
+        }
+    }
+
     private TestMenuInstance CreateMenu(int options)
     {
         var menu = new ChatMenu("test") { PostSelectAction = PostSelectAction.Nothing };
